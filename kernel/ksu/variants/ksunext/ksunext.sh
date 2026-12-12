@@ -7,9 +7,7 @@
 
 KSU_DIR="${KERNEL_SRC}/KernelSU-Next"
 
-KSUNEXT_SETUP_URL="https://raw.githubusercontent.com/pershoot/KernelSU-Next/dev-susfs/kernel/setup.sh"
-
-ksu_integrate "KernelSU-Next" "$KSUNEXT_SETUP_URL" "${KSUNEXT_REF:-dev-susfs}" ksunext
+ksu_integrate "KernelSU-Next" "${KSUNEXT_REF:-dev-susfs}" ksunext
 
 [ -f "$KSU_DIR/.git/shallow" ] && git -C "$KSU_DIR" fetch --unshallow 2>/dev/null || true
 

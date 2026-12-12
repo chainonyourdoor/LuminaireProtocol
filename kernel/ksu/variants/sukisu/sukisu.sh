@@ -15,7 +15,7 @@ if susfs_active; then
     SUKISU_MIRROR_KEY="sukisu_builtin"
 fi
 
-ksu_integrate "SukiSU-Nova" "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" "${SUKISU_REF:-}" "$SUKISU_MIRROR_KEY"
+ksu_integrate "SukiSU-Nova" "${SUKISU_REF:-}" "$SUKISU_MIRROR_KEY"
 
 log "Applying Luminaire branding..."
 ksu_patcher branding.py "${KSU_DIR}/kernel" "$SUKISU_BRANCH" \

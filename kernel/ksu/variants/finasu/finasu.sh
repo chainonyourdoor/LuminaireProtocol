@@ -7,7 +7,7 @@
 
 KSU_DIR="${KERNEL_SRC}/FinaSU"
 
-ksu_integrate "FinaSU" "https://raw.githubusercontent.com/LyraVoid/FinaSU/dev/kernel/setup.sh" "${FINASU_REF:-}" finasu
+ksu_integrate "FinaSU" "${FINASU_REF:-}" finasu
 
 FINASU_MANAGER_SIGNATURE_SIZE="0x2cc"
 FINASU_MANAGER_SIGNATURE_HASH="2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458"

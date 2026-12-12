@@ -11,7 +11,7 @@ KSU_DIR="${KERNEL_SRC}/KernelSU"
 MIDORISU_SETUP_SCRIPT_URL="https://raw.githubusercontent.com/midori01/gki_ksu_workflow/main/.github/scripts/setup_ksu.sh"
 MIDORISU_VERSION_BASE=30999
 
-ksu_integrate "MidoriSU" "https://raw.githubusercontent.com/KOWX712/KernelSU/main/kernel/setup.sh" "${MIDORISU_REF:-}" midorisu
+ksu_integrate "MidoriSU" "${MIDORISU_REF:-}" midorisu
 
 MIDORISU_COMMIT_COUNT="$(mirror_branch_commit_count midorisu_kow || true)"
 [ -n "$MIDORISU_COMMIT_COUNT" ] || warn "MidoriSU: commit count unavailable — version code falls back to ${MIDORISU_VERSION_BASE}"
