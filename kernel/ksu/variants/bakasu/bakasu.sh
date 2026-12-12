@@ -7,7 +7,7 @@
 
 KSU_DIR="${KERNEL_SRC}/KernelSU"
 
-ksu_integrate "BakaSU" "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" "${BAKASU_REF:-}" bakasu
+ksu_integrate "BakaSU" "${BAKASU_REF:-}" bakasu
 
 log "Applying Luminaire branding..."
 ksu_patcher branding.py "${KSU_DIR}/kernel/Kbuild" \

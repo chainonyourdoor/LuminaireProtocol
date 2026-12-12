@@ -7,7 +7,7 @@
 
 KSU_DIR="${KERNEL_SRC}/KernelSU"
 
-ksu_integrate "KernelSU" "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" "${KSU_REF:-}" ksu
+ksu_integrate "KernelSU" "${KSU_REF:-}" ksu
 
 log "Branding skipped (official KernelSU exposes no version-tag string) ✅"
 
