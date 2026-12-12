@@ -3,7 +3,7 @@
 # ======================================================
 # 🔑 ROOT SOLUTION — Shared Steps
 # ======================================================
-# Steps every variant in variants/ runs: mirror clone, setup, version, configs
+# Steps every variant in variants/ runs: mirror clone, wiring, version, configs
 
 source "${ROOT_DIR}/kernel/ksu/checkpoint/mirrors.sh"
 
@@ -23,28 +23,43 @@ ksu_fall_back_to_pin() {
     github_env "$candidate_var" "false"
 }
 
+ksu_wire() {
+    local driver_dir driver_makefile driver_kconfig
+    for driver_dir in "${KERNEL_SRC}/common/drivers" "${KERNEL_SRC}/drivers" "${KERNEL_SRC}/aosp/drivers"; do
+        [ -d "$driver_dir" ] && break
+        driver_dir=""
+    done
+    [ -n "$driver_dir" ] || error "KernelSU: drivers/ directory not found!"
+    [ -d "${KSU_DIR}/kernel" ] || error "KernelSU: $(basename "$KSU_DIR")/kernel not found!"
+    driver_makefile="${driver_dir}/Makefile"
+    driver_kconfig="${driver_dir}/Kconfig"
+
+    ln -sfn "$(realpath --relative-to="$driver_dir" "${KSU_DIR}/kernel")" "${driver_dir}/kernelsu"
+    grep -q "kernelsu" "$driver_makefile" \
+        || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$driver_makefile"
+    grep -q 'source "drivers/kernelsu/Kconfig"' "$driver_kconfig" \
+        || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' "$driver_kconfig"
+
+    [ -L "${driver_dir}/kernelsu" ] && [ -e "${driver_dir}/kernelsu/Kconfig" ] \
+        && grep -q "kernelsu" "$driver_makefile" \
+        && grep -q 'source "drivers/kernelsu/Kconfig"' "$driver_kconfig" \
+        || error "KernelSU: driver wiring failed!"
+}
 ksu_integrate() {
-    local name="$1" setup_url="$2" setup_ref="$3" key="$4" pinned_var="${4^^}_REF"
+    local name="$1" ref="$2" key="$3" pinned_var="${3^^}_REF"
     log "Integrating ${name}..."
     cd "$KERNEL_SRC"
-    if ! mirror_clone "$key" "$KSU_DIR" "$setup_ref"; then
-        ksu_fall_back_to_pin "$key" || error "${name}: ${setup_ref:0:12} not found on the mirror!"
-        setup_ref="${!pinned_var}"
-        mirror_clone "$key" "$KSU_DIR" "$setup_ref" || error "${name}: pin ${setup_ref:0:12} not found on the mirror!"
+    if ! mirror_clone "$key" "$KSU_DIR" "$ref"; then
+        ksu_fall_back_to_pin "$key" || error "${name}: ${ref:0:12} not found on the mirror!"
+        ref="${!pinned_var}"
+        mirror_clone "$key" "$KSU_DIR" "$ref" || error "${name}: pin ${ref:0:12} not found on the mirror!"
     fi
-    if ! try_upstream_setup "$name" "$setup_url" "$setup_ref"; then
-        ksu_fall_back_to_pin "$key" || error "${name}: setup.sh failed!"
-        setup_ref="${!pinned_var}"
-        mirror_clone "$key" "$KSU_DIR" "$setup_ref" || error "${name}: pin ${setup_ref:0:12} not found on the mirror!"
-        run_upstream_setup "$name" "$setup_url" "$setup_ref"
-    fi
-    [ -d "$KSU_DIR" ] || error "${name}: $(basename "$KSU_DIR") dir not found after setup!"
-    verify_pinned_ref "$name" "$KSU_DIR" "$setup_ref"
+    ksu_wire
+    verify_pinned_ref "$name" "$KSU_DIR" "$ref"
     mirror_restore_base "$key" "$KSU_DIR"
     cd "$ROOT_DIR"
     log "${name} integrated ✅"
 }
-
 ksu_resolve_tag() {
     local default_tag="$1" rev="${2:-HEAD}"
     KSU_TAG_NAME=$(git -C "$KSU_DIR" describe --tags --exclude "retired/*" --abbrev=0 "$rev" 2>/dev/null || echo "$default_tag")

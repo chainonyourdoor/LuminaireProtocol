@@ -11,7 +11,7 @@
 
 KSU_DIR="${KERNEL_SRC}/KernelSU"
 
-ksu_integrate "KowSU" "https://raw.githubusercontent.com/KOWX712/KernelSU/main/kernel/setup.sh" "${KOWSU_REF:-}" kowsu
+ksu_integrate "KowSU" "${KOWSU_REF:-}" kowsu
 
 ksu_resolve_tag "v0.0.1"
 ksu_publish_version
