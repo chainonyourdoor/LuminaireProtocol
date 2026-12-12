@@ -22,14 +22,6 @@ ksu_patcher branding.py "${KSU_DIR}/kernel" "$SUKISU_BRANCH" \
     || error "SukiSU-Nova: branding patch failed!"
 log "Branding applied ✅"
 
-if susfs_active; then
-    log "Patching fall-through compat..."
-    ksu_patcher fallthrough_compat.py \
-        "${KSU_DIR}/kernel/policy/allowlist.c" \
-        || error "SukiSU-Nova: fall-through compat patch failed!"
-    log "fall-through compat patched ✅"
-fi
-
 SUKISU_RELEASE_TAG="$(git -C "$KSU_DIR" tag -l 'v[0-9]*' --sort=-v:refname 2>/dev/null | head -n 1 || true)"
 if [ -z "$SUKISU_RELEASE_TAG" ]; then
     SUKISU_RELEASE_TAG="$(jq -r '.sukisu_builtin.tag // empty' \
