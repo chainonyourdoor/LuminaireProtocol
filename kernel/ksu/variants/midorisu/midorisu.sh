@@ -16,7 +16,7 @@ ksu_integrate "MidoriSU" "${MIDORISU_REF:-}" midorisu
 MIDORISU_COMMIT_COUNT="$(mirror_branch_commit_count midorisu_kow || true)"
 [ -n "$MIDORISU_COMMIT_COUNT" ] || warn "MidoriSU: commit count unavailable — version code falls back to ${MIDORISU_VERSION_BASE}"
 KSU_VERSION_CODE=$((MIDORISU_VERSION_BASE + ${MIDORISU_COMMIT_COUNT:-0}))
-KSU_TAG_NAME="$(git -C "$KSU_DIR" describe --tags --exclude "retired/*" --abbrev=0 2>/dev/null || echo "v0.1.0")"
+KSU_TAG_NAME="$(git -C "$KSU_DIR" describe --tags --abbrev=0 2>/dev/null || echo "v0.1.0")"
 
 MIDORISU_SETUP_SCRIPT="$(fetch "$MIDORISU_SETUP_SCRIPT_URL")" || error "MidoriSU: failed to download setup_ksu.sh!"
 grep -q "^#!" <<< "$MIDORISU_SETUP_SCRIPT" || error "MidoriSU: setup_ksu.sh looks invalid (no shebang)!"

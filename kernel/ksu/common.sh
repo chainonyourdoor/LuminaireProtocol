@@ -62,7 +62,7 @@ ksu_integrate() {
 }
 ksu_resolve_tag() {
     local default_tag="$1" rev="${2:-HEAD}"
-    KSU_TAG_NAME=$(git -C "$KSU_DIR" describe --tags --exclude "retired/*" --abbrev=0 "$rev" 2>/dev/null || echo "$default_tag")
+    KSU_TAG_NAME=$(git -C "$KSU_DIR" describe --tags --abbrev=0 "$rev" 2>/dev/null || echo "$default_tag")
 }
 
 ksu_publish_version() {
