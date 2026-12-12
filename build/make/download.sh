@@ -13,7 +13,6 @@ else
     log "Cloning kernel source..."
     KERNEL_REPO_URL="$(kernel_source_url)"
     log "Source: ${KERNEL_REPO_URL} @ ${KERNEL_BRANCH}"
-    git config --global http.connectTimeout 30
     git config --global http.lowSpeedLimit 100
     git config --global http.lowSpeedTime 300
     retry 3 run_quiet git clone -q --depth=1 \
