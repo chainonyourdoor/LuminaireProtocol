@@ -159,7 +159,7 @@ index 88e22811..76f903ce 100644
  
  endmenu
 diff --git a/kernel/Makefile b/kernel/Makefile
-index fb70411b..4703cea3 100644
+index 05888d7b..208e7f0e 100644
 --- a/kernel/Makefile
 +++ b/kernel/Makefile
 @@ -36,4 +36,14 @@ format:
@@ -178,10 +178,10 @@ index fb70411b..4703cea3 100644
 +
  # Keep a new line here!! Because someone may append config
 diff --git a/kernel/core/init.c b/kernel/core/init.c
-index 4dfbe381..e3b7044a 100644
+index a711e5a6..7b6f1bd0 100644
 --- a/kernel/core/init.c
 +++ b/kernel/core/init.c
-@@ -6,6 +6,7 @@
+@@ -7,6 +7,7 @@
  #include <linux/sched.h>
  #include <linux/workqueue.h>
  #include <linux/moduleparam.h>
@@ -189,7 +189,7 @@ index 4dfbe381..e3b7044a 100644
  
  #include "policy/allowlist.h"
  #include "policy/app_profile.h"
-@@ -13,9 +14,6 @@
+@@ -14,9 +15,6 @@
  #include "klog.h" // IWYU pragma: keep
  #include "manager/manager_observer.h"
  #include "manager/throne_tracker.h"
@@ -199,7 +199,7 @@ index 4dfbe381..e3b7044a 100644
  #include "runtime/ksud.h"
  #include "runtime/ksud_boot.h"
  #include "feature/sulog.h"
-@@ -23,7 +21,6 @@
+@@ -24,7 +22,6 @@
  #include "ksu.h"
  #include "infra/file_wrapper.h"
  #include "selinux/selinux.h"
@@ -207,7 +207,7 @@ index 4dfbe381..e3b7044a 100644
  #include "feature/adb_root.h"
  #include "feature/selinux_hide.h"
  #include "feature/module_blacklist.h"
-@@ -32,14 +29,9 @@
+@@ -33,14 +30,9 @@
  #include "feature/spoof_uname.h"
  #include "infra/symbol_resolver.h"
  #include "preinit/preinit.h"
@@ -224,7 +224,7 @@ index 4dfbe381..e3b7044a 100644
  
  // workaround for A12-5.10 kernel
  // Some third-party kernel (e.g. linegaeOS) uses wrong toolchain, which supports
-@@ -77,7 +69,6 @@ __attribute__((naked)) int __init kernelsu_init_early(void)
+@@ -78,7 +70,6 @@ __attribute__((naked)) int __init kernelsu_init_early(void)
  #endif
  
  struct cred *ksu_cred;
@@ -232,7 +232,7 @@ index 4dfbe381..e3b7044a 100644
  
  #ifdef CONFIG_KSU_DEBUG
  bool allow_shell = true;
-@@ -89,38 +80,11 @@ module_param(allow_shell, bool, 0);
+@@ -90,38 +81,11 @@ module_param(allow_shell, bool, 0);
  bool ksu_no_custom_rc = false;
  module_param_named(norc, ksu_no_custom_rc, bool, 0);
  
@@ -271,7 +271,7 @@ index 4dfbe381..e3b7044a 100644
  #ifdef CONFIG_KSU_DEBUG
      pr_alert("*************************************************************");
      pr_alert("**     NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE    **");
-@@ -130,6 +94,7 @@ int __init kernelsu_init(void)
+@@ -131,6 +95,7 @@ int __init kernelsu_init(void)
      pr_alert("**     NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE    **");
      pr_alert("*************************************************************");
  #endif
@@ -279,7 +279,7 @@ index 4dfbe381..e3b7044a 100644
      if (allow_shell) {
          pr_alert("shell is allowed at init!");
      }
-@@ -150,90 +115,53 @@ int __init kernelsu_init(void)
+@@ -151,74 +116,40 @@ int __init kernelsu_init(void)
          return ret;
      }
  
@@ -369,6 +369,8 @@ index 4dfbe381..e3b7044a 100644
      return 0;
  }
  
+@@ -263,17 +194,14 @@ static void ksu_restore_module_sysfs(void)
+ 
  void __exit kernelsu_exit(void)
  {
 -    // Phase 1: Stop all hooks first to prevent new callbacks
@@ -386,9 +388,9 @@ index 4dfbe381..e3b7044a 100644
 +
 +    ksu_preinit_exit();
  
-     // Wait for any in-flight RCU readers (e.g. handler traversing allow_list)
-     synchronize_rcu();
-@@ -246,11 +174,15 @@ void __exit kernelsu_exit(void)
+     ksu_file_wrapper_exit();
+ 
+@@ -288,11 +216,15 @@ void __exit kernelsu_exit(void)
      ksu_allowlist_exit();
  
      ksu_shell_su_adb_only_exit();
@@ -606,7 +608,7 @@ index 7e337abf..8b6e0b3c 100644
      pr_info("handle umount for uid: %d, pid: %d\n", new_uid, current->pid);
  
 diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
-index 9d4dd6ff..a9ed3bb1 100644
+index 3def0985..0e36dd4a 100644
 --- a/kernel/feature/selinux_hide.c
 +++ b/kernel/feature/selinux_hide.c
 @@ -1,7 +1,4 @@
@@ -815,7 +817,9 @@ index 9d4dd6ff..a9ed3bb1 100644
 -static inline u32 cred_sid(const struct cred *cred)
 -{
 -    const struct ksu_task_security_struct *tsec;
--
++DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);
++struct page *fake_status = NULL;
+ 
 -    tsec = selinux_cred(cred);
 -    return tsec->sid;
 -}
@@ -999,9 +1003,7 @@ index 9d4dd6ff..a9ed3bb1 100644
 -    if (rc == -EINVAL) {
 -        struct audit_buffer *ab;
 -        size_t audit_size = value ? size : 0;
-+DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);
-+struct page *fake_status = NULL;
- 
+-
 -        if (!audit_log_n_untrustedstring_fn)
 -            goto call_orig;
 -
@@ -1097,7 +1099,7 @@ index 9d4dd6ff..a9ed3bb1 100644
  
      fake_status = new_page;
      pr_info("initialize_fake_status initialized: sequence=%d, policyload=%d, enforcing=%d\n", new_status->sequence,
-@@ -505,144 +71,32 @@ out:
+@@ -505,149 +71,32 @@ out:
      mutex_unlock(&selinux_state.status_lock);
  }
  
@@ -1218,6 +1220,18 @@ index 9d4dd6ff..a9ed3bb1 100644
 -    return -ENOSYS;
 -}
 -
+-static void unhook_selinux_status_open(void)
+-{
+-    if (sel_open_handle_status_slot && orig_sel_open_handle_status) {
+-        int ret = ksu_patch_text(sel_open_handle_status_slot, &orig_sel_open_handle_status,
+-                                 sizeof(orig_sel_open_handle_status), KSU_PATCH_TEXT_FLUSH_DCACHE);
+-        orig_sel_open_handle_status = NULL;
+-        if (ret) {
+-            pr_err("selinux_hide: exit: patch_text sel_open_handle_status err: %d\n", ret);
+-        }
+-    }
+-}
+-
 -static void ksu_selinux_hide_unhook()
 -{
 -    int ret;
@@ -1237,14 +1251,7 @@ index 9d4dd6ff..a9ed3bb1 100644
 -            pr_err("selinux_hide: exit: patch_text access_write err: %d\n", ret);
 -        }
 -    }
--    if (sel_open_handle_status_slot && orig_sel_open_handle_status) {
--        ret = ksu_patch_text(sel_open_handle_status_slot, &orig_sel_open_handle_status,
--                             sizeof(orig_sel_open_handle_status), KSU_PATCH_TEXT_FLUSH_DCACHE);
--        orig_sel_open_handle_status = NULL;
--        if (ret) {
--            pr_err("selinux_hide: exit: patch_text sel_open_handle_status err: %d\n", ret);
--        }
--    }
+-    unhook_selinux_status_open();
 -    ksu_lsm_unhook(&selinux_setprocattr_hook);
 -}
 -
@@ -1255,7 +1262,7 @@ index 9d4dd6ff..a9ed3bb1 100644
  }
  
  static int selinux_hide_feature_get(u64 *value)
-@@ -667,10 +121,11 @@ static int selinux_hide_feature_set(u64 value)
+@@ -672,10 +121,11 @@ static int selinux_hide_feature_set(u64 value)
          }
      } else {
          if (ksu_selinux_hide_running) {
@@ -1268,7 +1275,7 @@ index 9d4dd6ff..a9ed3bb1 100644
      mutex_unlock(&selinux_hide_mutex);
      return ret;
  }
-@@ -682,65 +137,18 @@ static const struct ksu_feature_handler selinux_hide_handler = {
+@@ -687,58 +137,12 @@ static const struct ksu_feature_handler selinux_hide_handler = {
      .set_handler = selinux_hide_feature_set,
  };
  
@@ -1328,14 +1335,18 @@ index 9d4dd6ff..a9ed3bb1 100644
  }
  
  void __exit ksu_selinux_hide_exit()
- {
+@@ -747,10 +151,8 @@ void __exit ksu_selinux_hide_exit()
      mutex_lock(&selinux_hide_mutex);
+     ksu_selinux_hide_enabled = false;
      if (ksu_selinux_hide_running) {
 -        ksu_selinux_hide_disable();
          ksu_selinux_hide_running = false;
      }
+-    unhook_selinux_status_open();
+     static_key_disable(&fake_status_initialize_key.key);
      mutex_unlock(&selinux_hide_mutex);
-@@ -755,7 +163,7 @@ void __exit ksu_selinux_hide_exit()
+     synchronize_rcu();
+@@ -766,7 +168,7 @@ void __exit ksu_selinux_hide_exit()
  void ksu_selinux_hide_drop_backup_if_unused()
  {
      mutex_lock(&selinux_hide_mutex);
@@ -1344,7 +1355,7 @@ index 9d4dd6ff..a9ed3bb1 100644
          pr_info("selinux_hide is not enabled - drop backup_sepolicy\n");
          sidtab_destroy(backup_sepolicy->sidtab);
          kfree(backup_sepolicy->sidtab);
-@@ -763,827 +171,4 @@ void ksu_selinux_hide_drop_backup_if_unused()
+@@ -774,827 +176,4 @@ void ksu_selinux_hide_drop_backup_if_unused()
          backup_sepolicy = NULL;
      }
      mutex_unlock(&selinux_hide_mutex);
@@ -2869,7 +2880,7 @@ index be25a826..7f2870a8 100644
  extern bool ksu_no_custom_rc;
  
 diff --git a/kernel/manager/pkg_observer.c b/kernel/manager/pkg_observer.c
-index 3b22cf72..923abee8 100644
+index f3e77307..ea891829 100644
 --- a/kernel/manager/pkg_observer.c
 +++ b/kernel/manager/pkg_observer.c
 @@ -8,6 +8,7 @@
@@ -2913,7 +2924,7 @@ index a82f1f25..305a8445 100644
      return !__ksu_is_allow_uid(uid);
  #else
 diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
-index 10d03262..33cd6779 100644
+index 46b9aa05..3ad36394 100644
 --- a/kernel/policy/app_profile.c
 +++ b/kernel/policy/app_profile.c
 @@ -1,6 +1,3 @@
@@ -2929,9 +2940,9 @@ index 10d03262..33cd6779 100644
  #include "infra/su_mount_ns.h"
 -#include "hook/tp_marker.h"
  
- #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 7, 0)
- static struct group_info root_groups = { .usage = REFCOUNT_INIT(2) };
-@@ -66,18 +62,7 @@ void setup_groups(struct root_profile *profile, struct cred *cred)
+ void setup_groups(struct root_profile *profile, struct cred *cred)
+ {
+@@ -56,18 +52,7 @@ void setup_groups(struct root_profile *profile, struct cred *cred)
  
  void seccomp_filter_release(struct task_struct *tsk);
  
@@ -2951,7 +2962,7 @@ index 10d03262..33cd6779 100644
  {
      struct task_struct *fake;
  
-@@ -104,15 +89,9 @@ static void disable_seccomp(void)
+@@ -94,15 +79,9 @@ static void disable_seccomp(void)
      atomic_set(&current->seccomp.filter_count, 0);
      spin_unlock_irq(&current->sighand->siglock);
  
@@ -2968,7 +2979,7 @@ index 10d03262..33cd6779 100644
  #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 11, 0)
      // https://github.com/torvalds/linux/commit/0d8315dddd2899f519fe1ca3d4d5cdaf44ea421e#diff-45eb79a57536d8eccfc1436932f093eb5c0b60d9361c39edb46581ad313e8987R556-R558
      fake->sighand = NULL;
-@@ -126,8 +105,6 @@ int escape_with_root_profile(void)
+@@ -116,8 +95,6 @@ int escape_with_root_profile(void)
  {
      int ret = 0;
      struct cred *cred;
@@ -2977,7 +2988,7 @@ index 10d03262..33cd6779 100644
      struct root_profile *profile = NULL;
      struct user_struct *new_user;
  
-@@ -137,11 +114,6 @@ int escape_with_root_profile(void)
+@@ -127,11 +104,6 @@ int escape_with_root_profile(void)
          return -ENOMEM;
      }
  
@@ -2989,7 +3000,7 @@ index 10d03262..33cd6779 100644
      if (test_thread_flag(TIF_KSU_DISABLE_ESCAPE_WITH_ROOT)) {
          pr_warn("TIF_KSU_DISABLE_ESCAPE_WITH_ROOT found, don't escape!\n");
          goto out_abort_creds;
-@@ -191,7 +163,11 @@ int escape_with_root_profile(void)
+@@ -181,7 +153,11 @@ int escape_with_root_profile(void)
      }
  #endif
  
@@ -3002,7 +3013,7 @@ index 10d03262..33cd6779 100644
      memcpy(&cred->cap_permitted, &profile->capabilities.effective, sizeof(cred->cap_permitted));
      memcpy(&cred->cap_bset, &profile->capabilities.effective, sizeof(cred->cap_bset));
      if (profile->uid != 0) {
-@@ -204,16 +180,13 @@ int escape_with_root_profile(void)
+@@ -194,16 +170,13 @@ int escape_with_root_profile(void)
  
      commit_creds(cred);
  
@@ -3021,7 +3032,7 @@ index 10d03262..33cd6779 100644
      setup_mount_ns(profile->namespaces);
      ksu_put_root_profile(profile);
      return 0;
-@@ -225,31 +198,16 @@ out_abort_creds:
+@@ -215,31 +188,16 @@ out_abort_creds:
      return ret;
  }
  
@@ -3330,7 +3341,7 @@ index 09384def..70c67562 100644
 +                             struct user_arg_ptr *envp, int *flags);
  #endif
 diff --git a/kernel/runtime/ksud_integration.c b/kernel/runtime/ksud_integration.c
-index 67cd9087..6083951d 100644
+index afb02f3b..6083951d 100644
 --- a/kernel/runtime/ksud_integration.c
 +++ b/kernel/runtime/ksud_integration.c
 @@ -11,7 +11,6 @@
@@ -3631,7 +3642,7 @@ index 67cd9087..6083951d 100644
      if (file) {
          if (is_init_rc(file)) {
              pr_info("stat init.rc");
-@@ -617,84 +549,20 @@ static long ksu_sys_fstat(const struct pt_regs *regs)
+@@ -617,85 +549,20 @@ static long ksu_sys_fstat(const struct pt_regs *regs)
          fput(file);
      }
  
@@ -3715,6 +3726,7 @@ index 67cd9087..6083951d 100644
 -    // this should be done before unregister vfs_read_kp
 -    // stop_init_rc_hook();
 -    unregister_kprobe(&input_event_kp);
+-    cancel_work_sync(&stop_input_hook_work);
 -
      if (module_rc_buf) {
          free_module_rc();
