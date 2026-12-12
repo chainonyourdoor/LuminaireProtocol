@@ -89,11 +89,6 @@ python3 "${SUSFS_LOCAL_DIR}/input_hook_compat.py" "$KSU_DIR" \
     || error "SuSFS: input hook compat patch failed!"
 log "Input hook aligned ✅"
 
-log "Aligning KernelSU with SuSFS priority uid filter gate..."
-python3 "${SUSFS_LOCAL_DIR}/priority_uid_filter_compat.py" "$KSU_DIR" "${KERNEL_SRC}/include/linux/susfs.h" "${KERNEL_SRC}/fs/susfs.c" \
-    || error "SuSFS: priority uid filter compat patch failed!"
-log "Priority uid filter gate aligned ✅"
-
 rm -rf "$SUSFS_DIR"
 
 KSU_KCONFIG="${KSU_DIR}/kernel/Kconfig"
