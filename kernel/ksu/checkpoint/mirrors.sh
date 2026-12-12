@@ -140,7 +140,7 @@ mirror_clone() {
         rm -rf "$target_dir"
         return 1
     fi
-    if ! (cd "$target_dir" && git checkout -q "$ref"); then
+    if ! (cd "$target_dir" && { git checkout -q "$ref" 2> /dev/null || { git fetch -q origin "refs/pins/${ref:0:12}" && git checkout -q "$ref"; }; }); then
         warn "mirror: ${key} — ref ${ref:0:12} not found on ${MIRROR_REPO[$key]}"
         rm -rf "$target_dir"
         return 1
