@@ -186,11 +186,6 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@v7
 
-      - name: "Refresh Mirrors"
-        env:
-          MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
-        run: bash kernel/ksu/checkpoint/mirror_refresh.sh
-
       - name: "Build Variant Matrix"
         id: set
         env:
