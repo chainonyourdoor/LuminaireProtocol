@@ -148,6 +148,17 @@ mirror_clone() {
     log "mirror: ${key} ready at ${ref:0:12} ✅"
 }
 
+mirror_show_file() {
+    local key="$1" ref="$2" path="$3" url tmp rc=1
+    url="$(mirror_clone_url "$key")" || return 1
+    tmp="$(mktemp -d)"
+    if retry 3 run_quiet git clone -q --bare --filter=blob:none "$url" "$tmp"; then
+        git -C "$tmp" show "${ref}:${path}" && rc=0
+    fi
+    rm -rf "$tmp"
+    return "$rc"
+}
+
 mirror_commit_patch() {
     local key="$1" ref="$2" offset="${3:-0}" suffix="" url tmp rc=1
     [ "$offset" -eq 0 ] || suffix="~${offset}"
