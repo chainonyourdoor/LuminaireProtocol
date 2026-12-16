@@ -1,0 +1,10 @@
+Luminaire Protocol
+Copyright (C) 2026 chainonyourdoor <https://github.com/chainonyourdoor>
+
+The build scripts, workflows and configuration in this repository are
+licensed under the GNU General Public License, version 3 or (at your
+option) any later version. See LICENSE.
+
+Kernel patches (*.patch) and kernel-side sources keep their original
+licenses and authorship, GPL-2.0 for Linux kernel code, including the
+ones written by the author.
