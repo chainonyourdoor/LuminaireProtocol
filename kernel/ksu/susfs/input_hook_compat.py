@@ -6,7 +6,7 @@ import re
 import sys
 
 SYMBOL = "ksu_stop_input_hook_runtime"
-DEFINITION = re.compile(rf"^[ \t]*(?:extern[ \t]+)?void[ \t]+{SYMBOL}[ \t]*\(", re.MULTILINE)
+DEFINITION = re.compile(rf"^[ \t]*(?:(?:extern|static)[ \t]+)?void[ \t]+{SYMBOL}[ \t]*\(", re.MULTILINE)
 CALL = re.compile(rf"^([ \t]*){SYMBOL}\(\);[ \t]*$", re.MULTILINE)
 
 
