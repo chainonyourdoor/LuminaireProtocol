@@ -3,7 +3,7 @@
 # ======================================================
 # 🔭 CHECKPOINT — Scout
 # ======================================================
-# Resolves pinned vs candidate refs for the KSU fork and SuSFS, holding back a fork commit the SuSFS enable patch does not fit yet
+# Resolves pinned vs candidate refs for the KSU fork and SuSFS
 
 set -eo pipefail
 
@@ -28,29 +28,9 @@ sha_or_warn() {
     echo "$sha"
 }
 
-susfs_enable_fits() {
-    local key="$1" ref="$2" susfs_ref_var="SUSFS_${1^^}_REF" susfs_ref work patch_file status=0
-    susfs_ref="${!susfs_ref_var:-}"
-    [ -n "$susfs_ref" ] || return 2
-    work="$(mktemp -d)"
-    patch_file="${ROOT_DIR}/kernel/ksu/susfs/patches/10_enable_susfs_for_${key}.patch"
-    if [ ! -f "$patch_file" ]; then
-        patch_file="${work}/10_enable_susfs_for_ksu.patch"
-        mirror_show_file "susfs_${key}" "$susfs_ref" kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch > "$patch_file" \
-            || { rm -rf "$work"; return 2; }
-    fi
-    if mirror_clone "$key" "${work}/ksu" "$ref"; then
-        patch -p1 --fuzz=3 --no-backup-if-mismatch --forward --dry-run -d "${work}/ksu" < "$patch_file" > /dev/null 2>&1 || status=1
-    else
-        status=2
-    fi
-    rm -rf "$work"
-    return "$status"
-}
-
 resolve_component() {
-    local key="$1" prefix="$2" latest="$3" fits_check="${4:-}"
-    local pinned skip_list is_skipped ref candidate fits
+    local key="$1" prefix="$2" latest="$3"
+    local pinned skip_list is_skipped ref candidate
 
     pinned=$(jq -r ".${key}.pin // \"\"" "$MANIFEST")
     skip_list=$(jq -c ".${key}.skip // []" "$MANIFEST")
@@ -77,30 +57,18 @@ resolve_component() {
             fi
         else
             ref="$latest"; candidate="true"
-            fits=0
-            if [ -n "$fits_check" ] && [ -n "$pinned" ]; then
-                "$fits_check" "$key" "$latest" || fits=$?
-            fi
-            case "$fits" in
-                0) log "${prefix}: new candidate ${latest:0:12} (pin: ${pinned:-none}) — will verify this build" ;;
-                1)
-                    ref="$pinned"; candidate="false"
-                    warn "${prefix}: candidate ${latest:0:12} does not fit the SuSFS enable patch yet — keeping pin ${pinned:0:12}"
-                    ;;
-                *) warn "${prefix}: couldn't test candidate ${latest:0:12} against the SuSFS enable patch — will verify this build" ;;
-            esac
+            log "${prefix}: new candidate ${latest:0:12} (pin: ${pinned:-none}) — will verify this build"
         fi
     fi
 
-    export "${prefix}_REF=${ref}"
     github_env "${prefix}_REF" "$ref"
     github_env "CANDIDATE_${prefix}" "$candidate"
 }
 
 track_commit() {
-    local key="$1" prefix="$2" label="$3" branch="$4" fits_check="${5:-}" latest
+    local key="$1" prefix="$2" label="$3" branch="$4" latest
     latest="$(sha_or_warn "$label" "$(mirror_head_sha "$key" "$branch")")"
-    resolve_component "$key" "$prefix" "$latest" "$fits_check"
+    resolve_component "$key" "$prefix" "$latest"
 }
 
 track_release() {
@@ -121,19 +89,15 @@ track_susfs() {
 
 case "$KERNEL_VARIANT" in
     KSU)
+        track_commit ksu KSU "KernelSU (official)" main
         if susfs_active; then
             track_susfs susfs_ksu SUSFS_KSU "SuSFS (KernelSU official pairing)"
-            track_commit ksu KSU "KernelSU (official)" main susfs_enable_fits
-        else
-            track_commit ksu KSU "KernelSU (official)" main
         fi
         ;;
     KOWSU)
+        track_commit kowsu KOWSU "KowSU (master)" master
         if susfs_active; then
             track_susfs susfs_kowsu SUSFS_KOWSU "SuSFS (KowSU pairing)"
-            track_commit kowsu KOWSU "KowSU (master)" master susfs_enable_fits
-        else
-            track_commit kowsu KOWSU "KowSU (master)" master
         fi
         ;;
     KSUNEXT)

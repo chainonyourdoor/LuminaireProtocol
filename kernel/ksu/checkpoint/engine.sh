@@ -3,7 +3,7 @@
 # ======================================================
 # 🚦 CHECKPOINT — Engine
 # ======================================================
-# Promotes verified candidates, opens skip proposals as pull requests, and prunes finished proposal branches
+# Syncs pinned refs to their mirrors, promotes verified candidates, opens skip proposals as pull requests, and prunes finished proposal branches
 
 set -eo pipefail
 
