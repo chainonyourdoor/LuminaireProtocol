@@ -1,7 +1,8 @@
 {
   "kowsu": {
     "pin": "9c3618dbf10ffb533b9d6dc6b3f1daf8bce1141a",
-    "skip": []
+    "skip": [],
+    "version": 32800
   },
   "ksu": {
     "pin": "6e2a78db1368620e0e8baddd5c954b4b784d6ac8",
