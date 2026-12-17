@@ -32,7 +32,7 @@
       "kabi": ["sysvipc_6_12"]
     }
   },
-  "core": ["dirty_flag", "glibc", "protected_exports", "compiler_string", "module_bypass", "openssl3_compat"],
+  "core": ["dirty_flag", "glibc", "protected_exports", "compiler_string", "module_bypass", "openssl3_compat", "stock_config"],
   "addons": {
     "nomount": {
       "name": "NoMount",
