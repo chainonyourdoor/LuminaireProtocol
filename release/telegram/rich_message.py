@@ -190,6 +190,14 @@ def addon_enabled_chip(env, token: str, link: bool) -> str:
         return chip(version, "primary")
     return f'<tg-button type="url" style="primary" url="{url}">{html_cell(version)}</tg-button>'
 
+def susfs_cell(env) -> str:
+    if env.get("SUSFS_ACTIVE") != "1":
+        return chip("Disable", "danger")
+    versions = [v for v in env.get("SUSFS_VERSIONS", "").split(",") if v]
+    if not versions:
+        return chip("Enable", "success")
+    return " ".join(chip(v, "primary") for v in versions)
+
 def addon_table(env, link_engine: bool = False) -> str:
     addon_tokens = [t for t in env.get("ADDONS", "").split(",") if t]
     skipped_addons = [t for t in env.get("SKIPPED_ADDONS", "").split(",") if t]
@@ -198,7 +206,7 @@ def addon_table(env, link_engine: bool = False) -> str:
     engine_token = caption.resolve_mountless_token(env)
     engine_version = caption.addon_version(env, engine_token) if engine_token else ""
     engine_cell = engine_chip(engine, link_engine, engine_version)
-    rows = [("Mountless Engine", engine_cell)]
+    rows = [("SuSFS", susfs_cell(env)), ("Mountless Engine", engine_cell)]
 
     for token in caption.toggle_addon_order():
         name = caption.addon_display_name(token)
@@ -261,7 +269,7 @@ def compose_markdown(env, variants_block, banner_ids=()) -> str:
 
     parts = []
     if build_mode:
-        parts += [build_info_table(env), addon_table(env, link_engine=True), variants_block]
+        parts += [build_info_table(env), patch_code_block(env), addon_table(env, link_engine=True), variants_block]
     else:
         if banner_ids:
             parts.append(banner_slideshow(banner_ids))
@@ -271,9 +279,6 @@ def compose_markdown(env, variants_block, banner_ids=()) -> str:
         parts.append(build_info_table(env))
         parts.append(addon_table(env, link_engine=True))
         parts.append(variants_block)
-
-    if build_mode:
-        parts.append(patch_code_block(env))
 
     cl = changelog_block(env)
     if cl:
