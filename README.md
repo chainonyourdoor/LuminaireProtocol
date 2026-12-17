@@ -27,8 +27,6 @@
 - Droidspaces by ravindu644
 - Re:Kernel by Sakion-Team, Re:Kernel-X by myflavor
 - NTSync by Elizabeth Figura (CodeWeavers), GKI backport by luigimak and fatalcoder524
-- LZ4KD from SukiSU-Nova/SukiSU_patch
-- LZ4+ZSTD from mrcxlinux/kernel_patches and the Linux kernel
 - MGLRU from the Linux kernel
 
 ## License

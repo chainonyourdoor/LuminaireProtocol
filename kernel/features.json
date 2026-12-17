@@ -50,14 +50,6 @@
       "name": "NTSync",
       "versions": ["5.10", "5.15", "6.1", "6.6"]
     },
-    "lz4zstd": {
-      "name": "LZ4+ZSTD",
-      "versions": ["6.1", "6.6"]
-    },
-    "lz4kd": {
-      "name": "LZ4KD",
-      "versions": ["5.10", "5.15", "6.1", "6.6"]
-    },
     "mglru": {
       "name": "MGLRU",
       "versions": ["6.1", "6.6", "6.12"]
