@@ -47,7 +47,8 @@
   },
   "finasu": {
     "pin": "a5d5e2fba01986ef2036bdd44b209034c880c728",
-    "skip": []
+    "skip": [],
+    "version": 33434
   },
   "susfs_finasu": {
     "pin": "27dd26e169d1ccec7b4d48bb2d157aaa90bb18a5",
