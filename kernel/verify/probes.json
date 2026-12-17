@@ -6,6 +6,5 @@
   "bbrv3": "bbr_skb_marked_lost",
   "ds4": "dualshock4_set_default_calibration",
   "kcompressd": "kcompressd",
-  "ntsync": "ntsync_misc",
-  "onyx_balance": "onyx_balance_init"
+  "ntsync": "ntsync_misc"
 }
