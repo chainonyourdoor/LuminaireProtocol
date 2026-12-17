@@ -2,9 +2,6 @@
   "name": "POCO F7 (onyx)",
   "soc": "SM8735",
   "kernel": "6.6",
-  "disable": {
-    "addons": ["lz4kd", "lz4zstd"]
-  },
   "patches": {
     "onyx_balance": {
       "name": "onyx_balance",
