@@ -92,14 +92,6 @@ on:
         description: "NTSync"
         type: boolean
         default: true
-      lz4zstd:
-        description: "LZ4 1.10.0 + ZSTD 1.5.7"
-        type: boolean
-        default: true
-      lz4kd:
-        description: "LZ4KD"
-        type: boolean
-        default: true
       mglru:
         description: "MGLRU"
         type: boolean
