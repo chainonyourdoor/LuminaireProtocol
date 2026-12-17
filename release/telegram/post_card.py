@@ -36,7 +36,17 @@ def load_metas(stage_dir: str) -> list:
     return metas
 
 
-def shared_env(first: dict) -> dict:
+def susfs_versions(metas: list) -> list:
+    versions = []
+    for meta in metas:
+        if meta["variant"].endswith("_SUSFS") and meta.get("susfs_version", "") not in versions:
+            versions.append(meta.get("susfs_version", ""))
+    return versions
+
+
+def shared_env(metas: list) -> dict:
+    first = metas[0]
+    susfs = susfs_versions(metas)
     env = dict(os.environ)
     env.update(
         {
@@ -50,6 +60,8 @@ def shared_env(first: dict) -> dict:
             "ADDONS": first.get("addons", ""),
             "SKIPPED_ADDONS": first.get("skipped_addons", ""),
             "ADDON_VERSIONS": first.get("addon_versions", ""),
+            "SUSFS_ACTIVE": "1" if susfs else "0",
+            "SUSFS_VERSIONS": ",".join(v for v in susfs if v),
             "PATCH_VERSIONS": first.get("patch_versions", ""),
             "APPLIED_PATCHES": first.get("applied_patches", ""),
             "SKIPPED_PATCHES": first.get("skipped_patches", ""),
@@ -61,12 +73,8 @@ def shared_env(first: dict) -> dict:
 def variant_title(meta: dict) -> str:
     key = meta["variant"]
     version = meta.get("variant_version", "")
-    has_susfs = key.endswith("_SUSFS")
-    base = key[: -len("_SUSFS")] if has_susfs else key
-    parts = [" ".join(p for p in (rm.variant_display(base), version) if p)]
-    if has_susfs:
-        parts.append(" ".join(p for p in ("SuSFS", meta.get("susfs_version", "")) if p))
-    return " \u00b7 ".join(parts)
+    base = key[: -len("_SUSFS")] if key.endswith("_SUSFS") else key
+    return " ".join(p for p in (rm.variant_display(base), version) if p)
 
 
 def variant_block(meta: dict, index: int) -> str:
@@ -123,7 +131,7 @@ def main() -> None:
         sys.exit("post_card: no staged variants found")
 
     banners = find_banners() if banner_requested() else []
-    payload = build_payload(metas, shared_env(metas[0]), len(banners))
+    payload = build_payload(metas, shared_env(metas), len(banners))
     if len(payload["markdown"]) > RICH_LIMIT:
         sys.exit(f"post_card: {len(payload['markdown'])} chars exceeds {RICH_LIMIT}")
 
