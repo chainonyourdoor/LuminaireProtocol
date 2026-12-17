@@ -59,7 +59,8 @@
   },
   "midorisu": {
     "pin": "9c3618dbf10ffb533b9d6dc6b3f1daf8bce1141a",
-    "skip": []
+    "skip": [],
+    "version": 33840
   },
   "midorisu_kow": {
     "pin": "139645200737a6f8c8cd70c1c9aa0de82ed189f1",
