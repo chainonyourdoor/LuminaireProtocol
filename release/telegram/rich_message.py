@@ -147,15 +147,24 @@ def core_features_folds() -> list:
         out.append("</details>")
     return out
 
-def patch_fold(env) -> list:
+def active_patch_rows(env) -> list:
     applied = [t for t in env.get("APPLIED_PATCHES", "").split(",") if t]
+    addon_tokens = [t for t in env.get("ADDONS", "").split(",") if t]
+    skipped_addons = [t for t in env.get("SKIPPED_ADDONS", "").split(",") if t]
     rows = [
         caption.patch_active_line(env, t)
         for t in caption.patch_order()
         if t in applied
     ]
-    if not rows:
-        rows = ["None active this build"]
+    rows += [
+        caption.addon_active_line(env, t)
+        for t in caption.PATCH_LISTED_ADDONS
+        if t in addon_tokens and t not in skipped_addons
+    ]
+    return rows
+
+def patch_fold(env) -> list:
+    rows = active_patch_rows(env) or ["None active this build"]
     body = "".join(f"<tr><td>{html_cell(r)}</td></tr>" for r in rows)
     return [
         "<details>",
@@ -227,6 +236,13 @@ def changelog_block(env) -> str:
     body = "\n".join(f"\u2022 {e}" for e in entries)
     return "```\n" + body + "\n```"
 
+def patch_code_block(env) -> str:
+    rows = active_patch_rows(env)
+    if not rows:
+        return ""
+    body = "\n".join(f"\u2022 {r}" for r in rows)
+    return "```\nLuminaire Patches\n" + body + "\n```"
+
 def banner_slideshow(banner_ids) -> str:
     slides = "\n".join(f'<img src="tg://photo?id={banner_id}" tg-spoiler/>' for banner_id in banner_ids)
     return f"<tg-slideshow>\n{slides}\n</tg-slideshow>"
@@ -255,6 +271,9 @@ def compose_markdown(env, variants_block, banner_ids=()) -> str:
         parts.append(build_info_table(env))
         parts.append(addon_table(env, link_engine=True))
         parts.append(variants_block)
+
+    if build_mode:
+        parts.append(patch_code_block(env))
 
     cl = changelog_block(env)
     if cl:

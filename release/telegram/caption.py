@@ -22,12 +22,13 @@ KERNEL_VERSION_TO_ANDROID = {v: d["android_number"] for v, d in FEATURES["versio
 ADDON_DISPLAY_NAMES = {k: d["name"] for k, d in FEATURES["addons"].items()}
 PATCH_DISPLAY_NAMES = {k: d["name"] for k, d in {**FEATURES["patches"], **DEVICE_PATCHES}.items()}
 MOUNTLESS_TOKENS = tuple(k for k, d in FEATURES["addons"].items() if d.get("mountless"))
+PATCH_LISTED_ADDONS = tuple(k for k, d in FEATURES["addons"].items() if d.get("listed_as_patch"))
 
 def addon_order():
     return list(FEATURES["addons"])
 
 def toggle_addon_order():
-    return [t for t in addon_order() if t not in MOUNTLESS_TOKENS]
+    return [t for t in addon_order() if t not in MOUNTLESS_TOKENS and t not in PATCH_LISTED_ADDONS]
 
 def addon_display_name(token):
     if token in ADDON_DISPLAY_NAMES:
@@ -55,6 +56,11 @@ def lookup_version(raw, token):
 
 def addon_version(env, token):
     return lookup_version(env.get("ADDON_VERSIONS", ""), token)
+
+def addon_active_line(env, token):
+    name = addon_display_name(token)
+    version = addon_version(env, token)
+    return f"{name} {version}" if version else name
 
 def patch_order():
     return list(FEATURES["patches"]) + list(DEVICE_PATCHES)
