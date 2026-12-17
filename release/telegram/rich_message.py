@@ -234,6 +234,17 @@ def features_details(env) -> str:
     return "\n".join(out)
 
 
+def downloads_details(variants_block: str) -> str:
+    return "\n".join([
+        "<details>",
+        '<summary><tg-button type="disabled" style="primary">'
+        "Download</tg-button></summary>",
+        "",
+        variants_block,
+        "</details>",
+    ])
+
+
 def changelog_block(env) -> str:
     raw = env.get("CHANGELOG", "").strip()
     if not raw:
@@ -269,7 +280,7 @@ def compose_markdown(env, variants_block, banner_ids=()) -> str:
 
     parts = []
     if build_mode:
-        parts += [build_info_table(env), patch_code_block(env), addon_table(env, link_engine=True), variants_block]
+        parts += [build_info_table(env), patch_code_block(env), addon_table(env, link_engine=True), downloads_details(variants_block)]
     else:
         if banner_ids:
             parts.append(banner_slideshow(banner_ids))
@@ -278,7 +289,7 @@ def compose_markdown(env, variants_block, banner_ids=()) -> str:
         parts.append(features_details(env))
         parts.append(build_info_table(env))
         parts.append(addon_table(env, link_engine=True))
-        parts.append(variants_block)
+        parts.append(downloads_details(variants_block))
 
     cl = changelog_block(env)
     if cl:
