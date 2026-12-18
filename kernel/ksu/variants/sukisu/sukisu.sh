@@ -5,7 +5,7 @@
 # ======================================================
 # 🔑 ROOT SOLUTION — SukiSU-Nova
 # ======================================================
-# Repo: https://git.zako.shirkneko.top:20004/shirkneko/SukiSU
+# Repo: https://git.nya.shirkneko.top:20003/shirkneko/SukiSU
 
 KSU_DIR="${KERNEL_SRC}/KernelSU"
 
