@@ -34,6 +34,9 @@ sh "${KERNEL_SRC}/scripts/extract-ikconfig" "$STOCK_CONFIG_IMAGE" > "$STOCK_CONF
 head -n 5 "$STOCK_CONFIG_FILE" | grep -q "Kernel Configuration" \
     || error "Stock config: extracted file is not a kernel config"
 
+STOCK_CONFIG_VERSION="$(sed -n 's|^# Linux/arm64 \(.*\) Kernel Configuration$|\1|p' "$STOCK_CONFIG_FILE" | head -n 1)"
+STOCK_CONFIG_IMAGE_SHA="$(sha256sum "$STOCK_CONFIG_IMAGE" | cut -c1-12)"
+
 STOCK_CONFIG_MARKERS="$(grep -cE 'CONFIG_KSU|SCHED_BORE|SUSFS' "$STOCK_CONFIG_FILE" || true)"
 [ "${STOCK_CONFIG_MARKERS:-0}" = "0" ] \
     || warn "Stock config: ${STOCK_CONFIG_MARKERS} KSU/SUSFS/BORE marker(s) found in the stock config"
@@ -45,6 +48,6 @@ sed -i 's|$(obj)/config_data: $(KCONFIG_CONFIG) FORCE|$(obj)/config_data: arch/a
 grep -qF 'config_data: arch/arm64/configs/stock_defconfig FORCE' "$STOCK_CONFIG_MAKEFILE" \
     || error "Stock config: kernel/Makefile patch did not apply"
 
+log "Stock config spoof applied ✅ ($(wc -l < "$STOCK_CONFIG_TARGET") lines, ${stock_config_ref#refs/heads/}, ${STOCK_CONFIG_VERSION:-unknown}, image ${STOCK_CONFIG_IMAGE_SHA})"
 rm -rf "$STOCK_CONFIG_TMP"
-unset STOCK_CONFIG_BASE STOCK_CONFIG_TMP STOCK_CONFIG_IMAGE STOCK_CONFIG_FILE STOCK_CONFIG_TARGET STOCK_CONFIG_MAKEFILE STOCK_CONFIG_MARKERS stock_config_ref
-log "Stock config spoof applied ✅ ($(wc -l < "${KERNEL_SRC}/arch/arm64/configs/stock_defconfig") lines)"
+unset STOCK_CONFIG_BASE STOCK_CONFIG_TMP STOCK_CONFIG_IMAGE STOCK_CONFIG_FILE STOCK_CONFIG_TARGET STOCK_CONFIG_MAKEFILE STOCK_CONFIG_MARKERS STOCK_CONFIG_VERSION STOCK_CONFIG_IMAGE_SHA stock_config_ref
