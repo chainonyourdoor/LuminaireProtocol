@@ -8,8 +8,8 @@
 
 declare -gA MIRROR_SOURCE_URL=(
     [bakasu]="https://github.com/Baka-SU/BakaSU"
-    [sukisu_builtin]="https://git.zako.shirkneko.top:20004/shirkneko/SukiSU"
-    [sukisu]="https://git.zako.shirkneko.top:20004/shirkneko/SukiSU"
+    [sukisu_builtin]="https://git.nya.shirkneko.top:20003/shirkneko/SukiSU"
+    [sukisu]="https://git.nya.shirkneko.top:20003/shirkneko/SukiSU"
     [ksunext]="https://github.com/pershoot/KernelSU-Next"
     [kowsu]="https://github.com/KOWX712/KernelSU"
     [finasu]="https://github.com/LyraVoid/FinaSU"
