@@ -19,7 +19,7 @@ index 55baa0199..8f76ca127 100644
  #endif /* __KERNEL__*/
  #endif /* _LINUX_SWAP_H */
 diff --git a/kernel/sysctl.c b/kernel/sysctl.c
-index de58128fa..a9563259f 100644
+index 4091c16e7..0fa3d291d 100644
 --- a/kernel/sysctl.c
 +++ b/kernel/sysctl.c
 @@ -2031,6 +2031,11 @@ static struct ctl_table kern_table[] = {
@@ -281,15 +281,14 @@ index ad2f121de..abf6667f3 100644
  /* linux/mm/swap_state.c */
  /* One swap address space for each 64M swap space */
 diff --git a/mm/vmscan.c b/mm/vmscan.c
-index 545fcbc31..e521a29ab 100644
+index 6d6fde2f8..49807383d 100644
 --- a/mm/vmscan.c
 +++ b/mm/vmscan.c
-@@ -8020,6 +8020,37 @@ unsigned long shrink_all_memory(unsigned long nr_to_reclaim)
+@@ -8020,6 +8020,36 @@ unsigned long shrink_all_memory(unsigned long nr_to_reclaim)
  }
  #endif /* CONFIG_HIBERNATION */
  
 +#ifdef CONFIG_KCOMPRESSD
-+/* Start this node's kcompressd (state in mm/swap.h's side table, not pgdat). */
 +static int __meminit kcompressd_start(pg_data_t *pgdat, int nid)
 +{
 +	struct kcompressd_node *kcd = kcompressd_of(pgdat);
@@ -322,17 +321,17 @@ index 545fcbc31..e521a29ab 100644
  /*
   * This kswapd start function will be called by init and node-hot-add.
   */
-@@ -8037,6 +8068,9 @@ void __meminit kswapd_run(int nid)
+@@ -8037,6 +8067,9 @@ void __meminit kswapd_run(int nid)
  			BUG_ON(system_state < SYSTEM_RUNNING);
  			pgdat->kswapd = NULL;
  		}
 +#ifdef CONFIG_KCOMPRESSD
-+		kcompressd_start(pgdat, nid);	/* failure is logged; kswapd then swaps synchronously */
++		kcompressd_start(pgdat, nid);
 +#endif
  	}
  	pgdat_kswapd_unlock(pgdat);
  }
-@@ -8056,6 +8090,13 @@ void __meminit kswapd_stop(int nid)
+@@ -8056,6 +8089,13 @@ void __meminit kswapd_stop(int nid)
  		kthread_stop(kswapd);
  		pgdat->kswapd = NULL;
  	}
