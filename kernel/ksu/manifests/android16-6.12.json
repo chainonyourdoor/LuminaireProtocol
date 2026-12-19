@@ -1,7 +1,9 @@
 {
   "kowsu": {
     "pin": "",
-    "skip": []
+    "skip": [
+      "05fa1d8f58f9f31146c317c2e3ecd92eddf8101e"
+    ]
   },
   "ksu": {
     "pin": "",
