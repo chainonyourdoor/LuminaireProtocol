@@ -119,6 +119,51 @@ index ff2e8f767..b119e7381 100644
  extern unsigned long sysctl_user_reserve_kbytes;
  extern unsigned long sysctl_admin_reserve_kbytes;
  
+diff --git a/kernel/sysctl.c b/kernel/sysctl.c
+index de58128fa..4091c16e7 100644
+--- a/kernel/sysctl.c
++++ b/kernel/sysctl.c
+@@ -2198,6 +2198,40 @@ static struct ctl_table vm_table[] = {
+ 		.extra1		= SYSCTL_ZERO,
+ 	},
+ #endif
++	{
++		.procname	= "workingset_protection",
++		.data		= &sysctl_workingset_protection,
++		.maxlen		= sizeof(bool),
++		.mode		= 0644,
++		.proc_handler	= &proc_dobool,
++	},
++	{
++		.procname	= "anon_min_ratio",
++		.data		= &sysctl_anon_min_ratio,
++		.maxlen		= sizeof(u8),
++		.mode		= 0644,
++		.proc_handler	= &vm_workingset_protection_update_handler,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_ONE_HUNDRED,
++	},
++	{
++		.procname	= "clean_low_ratio",
++		.data		= &sysctl_clean_low_ratio,
++		.maxlen		= sizeof(u8),
++		.mode		= 0644,
++		.proc_handler	= &vm_workingset_protection_update_handler,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_ONE_HUNDRED,
++	},
++	{
++		.procname	= "clean_min_ratio",
++		.data		= &sysctl_clean_min_ratio,
++		.maxlen		= sizeof(u8),
++		.mode		= 0644,
++		.proc_handler	= &vm_workingset_protection_update_handler,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_ONE_HUNDRED,
++	},
+ 	{
+ 		.procname	= "user_reserve_kbytes",
+ 		.data		= &sysctl_user_reserve_kbytes,
 diff --git a/mm/Kconfig b/mm/Kconfig
 index e1ae838dc..42fd28a60 100644
 --- a/mm/Kconfig
@@ -215,53 +260,8 @@ index 2cf546742..45c824c9b 100644
  }
  
  /*
-diff --git a/mm/util.c b/mm/util.c
-index 649bef840..98feeb3a7 100644
---- a/mm/util.c
-+++ b/mm/util.c
-@@ -857,6 +857,40 @@ struct anon_vma *folio_anon_vma(struct folio *folio)
-  *
-  * You can call this for folios which aren't in the swap cache or page
-  * cache and it will return NULL.
-+	{
-+		.procname	= "workingset_protection",
-+		.data		= &sysctl_workingset_protection,
-+		.maxlen		= sizeof(bool),
-+		.mode		= 0644,
-+		.proc_handler	= &proc_dobool,
-+	},
-+	{
-+		.procname	= "anon_min_ratio",
-+		.data		= &sysctl_anon_min_ratio,
-+		.maxlen		= sizeof(u8),
-+		.mode		= 0644,
-+		.proc_handler	= &vm_workingset_protection_update_handler,
-+		.extra1		= SYSCTL_ZERO,
-+		.extra2		= SYSCTL_ONE_HUNDRED,
-+	},
-+	{
-+		.procname	= "clean_low_ratio",
-+		.data		= &sysctl_clean_low_ratio,
-+		.maxlen		= sizeof(u8),
-+		.mode		= 0644,
-+		.proc_handler	= &vm_workingset_protection_update_handler,
-+		.extra1		= SYSCTL_ZERO,
-+		.extra2		= SYSCTL_ONE_HUNDRED,
-+	},
-+	{
-+		.procname	= "clean_min_ratio",
-+		.data		= &sysctl_clean_min_ratio,
-+		.maxlen		= sizeof(u8),
-+		.mode		= 0644,
-+		.proc_handler	= &vm_workingset_protection_update_handler,
-+		.extra1		= SYSCTL_ZERO,
-+		.extra2		= SYSCTL_ONE_HUNDRED,
-+	},
-  */
- struct address_space *folio_mapping(struct folio *folio)
- {
 diff --git a/mm/vmscan.c b/mm/vmscan.c
-index 2346f7b1c..545fcbc31 100644
+index 2346f7b1c..6d6fde2f8 100644
 --- a/mm/vmscan.c
 +++ b/mm/vmscan.c
 @@ -159,6 +159,15 @@ struct scan_control {
@@ -308,9 +308,9 @@ index 2346f7b1c..545fcbc31 100644
  		/*
  		 * The number of dirty pages determines if a node is marked
  		 * reclaim_congested. kswapd will stall and start writing
-@@ -2581,6 +2604,15 @@ static void prepare_scan_control(pg_data_t *pgdat, struct scan_control *sc)
- 	else
- 		sc->cache_trim_mode = 0;
+@@ -2700,6 +2723,15 @@ static void get_scan_count(struct lruvec *lruvec, struct scan_control *sc,
+ 		goto out;
+ 	}
  
 +	/*
 +	 * Force-scan anon if clean file pages is under vm.clean_low_ratio
@@ -321,9 +321,9 @@ index 2346f7b1c..545fcbc31 100644
 +		goto out;
 +	}
 +
+ 	trace_android_rvh_set_balance_anon_file_reclaim(&balance_anon_file_reclaim);
+ 
  	/*
- 	 * Prevent the reclaimer from falling into the cache trap: as
- 	 * cache pages start out inactive, every cache fault will tip
 @@ -2849,6 +2881,14 @@ static void get_scan_count(struct lruvec *lruvec, struct scan_control *sc,
  			BUG();
  		}
@@ -469,9 +469,9 @@ index 2346f7b1c..545fcbc31 100644
  
  	for_each_evictable_type(i, swappiness) {
  		int scanned;
-@@ -5157,6 +5297,12 @@ static bool should_abort_scan(struct lruvec *lruvec, struct scan_control *sc)
- 	return true;
- }
+@@ -5209,6 +5349,12 @@ static int shrink_one(struct lruvec *lruvec, struct scan_control *sc)
+ 	struct mem_cgroup *memcg = lruvec_memcg(lruvec);
+ 	struct pglist_data *pgdat = lruvec_pgdat(lruvec);
  
 +	prepare_workingset_protection(pgdat, sc);
 +
@@ -479,9 +479,9 @@ index 2346f7b1c..545fcbc31 100644
 +			!can_reclaim_anon_pages(memcg, pgdat->node_id, sc))
 +		return 0;
 +
- static bool try_to_shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc)
- {
- 	long nr_to_scan;
+ 	/*
+ 	 * For kswapd, mem_cgroup_calculate_protection() has already
+ 	 * been called during the top-down cgroup traversal.
 @@ -6429,6 +6575,8 @@ static void shrink_node(pg_data_t *pgdat, struct scan_control *sc)
  
  	prepare_scan_control(pgdat, sc);
