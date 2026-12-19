@@ -48,7 +48,7 @@
     },
     "ntsync": {
       "name": "NTSync",
-      "versions": ["5.10", "5.15", "6.1", "6.6"]
+      "versions": ["5.10", "5.15", "6.1", "6.6", "6.12"]
     },
     "mglru": {
       "name": "MGLRU",
@@ -59,11 +59,11 @@
   "patches": {
     "bore": {
       "name": "BORE",
-      "versions": ["6.1"]
+      "versions": ["6.1", "6.12"]
     },
     "bbrv3": {
       "name": "BBRv3",
-      "versions": ["5.10", "5.15", "6.1", "6.6"]
+      "versions": ["5.10", "5.15", "6.1", "6.6", "6.12"]
     },
     "bbg": {
       "name": "BBG",
@@ -71,19 +71,19 @@
     },
     "le9uo": {
       "name": "le9uo",
-      "versions": ["6.1"]
+      "versions": ["6.1", "6.12"]
     },
     "kcompressd": {
       "name": "Kcompressd",
-      "versions": ["6.1"]
+      "versions": ["6.1", "6.12"]
     },
     "reflex": {
       "name": "Reflex",
-      "versions": ["6.1"]
+      "versions": ["6.1", "6.12"]
     },
     "adios": {
       "name": "ADIOS",
-      "versions": ["6.1"]
+      "versions": ["6.1", "6.12"]
     }
   },
   "ksu": {
