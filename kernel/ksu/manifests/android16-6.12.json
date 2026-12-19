@@ -5,7 +5,9 @@
   },
   "ksu": {
     "pin": "",
-    "skip": []
+    "skip": [
+      "aa2bf79f14b2ccb416f6e9cf5cc7ff3d76210e15"
+    ]
   },
   "ksunext": {
     "pin": "",
