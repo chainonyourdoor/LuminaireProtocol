@@ -6,7 +6,8 @@
 # 🛡️ PATCH — le9uo (working set protection)
 # ======================================================
 
-LE9UO_PATCH="${ROOT_DIR}/kernel/patches/le9uo/le9uo-v1.15.patch"
+LE9UO_PATCH="${ROOT_DIR}/kernel/patches/le9uo/${KERNEL_VERSION}/le9uo-v1.15.patch"
+[ -f "$LE9UO_PATCH" ] || LE9UO_PATCH="${ROOT_DIR}/kernel/patches/le9uo/le9uo-v1.15.patch"
 
 log "🛡️ Applying le9uo working set protection patch..."
 apply_patch "le9uo" "$LE9UO_PATCH" "$KERNEL_SRC" --fuzz=3

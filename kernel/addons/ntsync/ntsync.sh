@@ -8,14 +8,21 @@
 # Patch source: https://github.com/WildKernels/kernel_patches
 # ======================================================
 
-NTSYNC_PATCHES_BASE="https://github.com/WildKernels/kernel_patches/raw/main/common/ntsync"
+NTSYNC_LOCAL_PATCH="${ROOT_DIR}/kernel/addons/ntsync/${KERNEL_VERSION}/ntsync-mainline.patch"
 
-NTSYNC_COMPAT="ntsync_compat_${ANDROID_VERSION}-${KERNEL_VERSION}.patch"
+if [ -f "$NTSYNC_LOCAL_PATCH" ]; then
+    log "🪟 Applying NTSync mainline patch (local ${KERNEL_VERSION})..."
+    apply_patch "NTSync" "$NTSYNC_LOCAL_PATCH" "$KERNEL_SRC" --fuzz=3
+else
+    NTSYNC_PATCHES_BASE="https://github.com/WildKernels/kernel_patches/raw/main/common/ntsync"
 
-log "🪟 Applying NTSync patches (base + ${NTSYNC_COMPAT})..."
-for NTSYNC_PATCH_FILE in "ntsync_base.patch" "${NTSYNC_COMPAT}"; do
-    apply_remote_patch "NTSync (${NTSYNC_PATCH_FILE})" "${NTSYNC_PATCHES_BASE}/${NTSYNC_PATCH_FILE}" "$KERNEL_SRC"
-done
+    NTSYNC_COMPAT="ntsync_compat_${ANDROID_VERSION}-${KERNEL_VERSION}.patch"
+
+    log "🪟 Applying NTSync patches (base + ${NTSYNC_COMPAT})..."
+    for NTSYNC_PATCH_FILE in "ntsync_base.patch" "${NTSYNC_COMPAT}"; do
+        apply_remote_patch "NTSync (${NTSYNC_PATCH_FILE})" "${NTSYNC_PATCHES_BASE}/${NTSYNC_PATCH_FILE}" "$KERNEL_SRC"
+    done
+fi
 gki_defconfig_enable CONFIG_NTSYNC
 
 log "NTSync driver integrated ✅"
