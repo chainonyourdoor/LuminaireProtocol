@@ -6,7 +6,8 @@
   },
   "ksu": {
     "pin": "",
-    "skip": []
+    "skip": [],
+    "version": 32775
   },
   "ksunext": {
     "pin": "",
