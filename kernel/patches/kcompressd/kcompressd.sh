@@ -10,7 +10,7 @@ KCOMPRESSD_PATCH="${ROOT_DIR}/kernel/patches/kcompressd/${KERNEL_VERSION}/kcompr
 [ -f "$KCOMPRESSD_PATCH" ] || KCOMPRESSD_PATCH="${ROOT_DIR}/kernel/patches/kcompressd/kcompressd-v0.5.patch"
 
 log "⚙️ Applying Kcompressd patch..."
-apply_patch "kcompressd" "$KCOMPRESSD_PATCH" "$KERNEL_SRC" --fuzz=3
+apply_patch "kcompressd" "$KCOMPRESSD_PATCH" "$KERNEL_SRC" --fuzz=0
 if grep -q '^config KCOMPRESSD' "${KERNEL_SRC}/mm/Kconfig"; then
     gki_defconfig_enable CONFIG_KCOMPRESSD CONFIG_CRYPTO_LZ4HC
 fi
