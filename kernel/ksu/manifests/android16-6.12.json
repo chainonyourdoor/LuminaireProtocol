@@ -21,7 +21,8 @@
   },
   "sukisu_builtin": {
     "pin": "",
-    "skip": []
+    "skip": [],
+    "version": 35198
   },
   "susfs_kowsu": {
     "pin": "",
