@@ -189,6 +189,15 @@ fetch() {
     curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 "$@"
 }
 
+scan_patch_rejects() {
+    local rejects
+    rejects="$(find "$KERNEL_SRC" -path '*/.git' -prune -o -name '*.rej' -print)"
+    if [ -n "$rejects" ]; then
+        echo "$rejects"
+        error "Rejected patch hunks left in the kernel tree!"
+    fi
+    log "No rejected patch hunks in the kernel tree ✅"
+}
 patch_is_applied() {
     local patch_file="$1" dir="$2"
     shift 2
