@@ -1,7 +1,8 @@
 {
   "kowsu": {
     "pin": "",
-    "skip": []
+    "skip": [],
+    "version": 32800
   },
   "ksu": {
     "pin": "",
