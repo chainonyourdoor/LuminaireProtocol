@@ -84,6 +84,10 @@
     "adios": {
       "name": "ADIOS",
       "versions": ["6.1", "6.12"]
+    },
+    "fixmap_revert": {
+      "name": "Fixmap revert",
+      "versions": ["6.1"]
     }
   },
   "ksu": {
