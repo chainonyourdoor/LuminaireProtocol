@@ -17,7 +17,7 @@ from pathlib import Path
 from luminaire.build.branding import _ensure_scmversion_support, _set_defconfig_localversion
 from luminaire.build.compile import build_kleaf_args
 from luminaire.build.defconfig import apply_fragment_to_defconfig, extract_default_lsm
-from luminaire.build.verify import verify_build
+from luminaire.build.verify import _find_kleaf_config, verify_build
 from luminaire.context import BuildContext, format_ksu_version, parse_build_system
 from luminaire.features import Features
 from luminaire.kernel.addons import patch_mglru_vmscan
@@ -277,6 +277,13 @@ class VerifyAndTelegramTests(unittest.TestCase):
                     verify_build(ctx)
             finally:
                 BuildContext.out_dir = orig_prop  # type: ignore[assignment]
+
+            kleaf_common = tmp / "bazel-bin" / "common"
+            kleaf_out = kleaf_common / "kernel_aarch64"
+            kleaf_cfg = kleaf_common / "kernel_aarch64_config" / "out_dir" / ".config"
+            kleaf_cfg.parent.mkdir(parents=True)
+            kleaf_cfg.write_text("CONFIG_DEBUG_INFO_BTF=y\n", encoding="utf-8")
+            self.assertEqual(_find_kleaf_config(kleaf_out), kleaf_cfg)
 
     def test_telegram_payload_recursive_and_escaping(self) -> None:
         features = Features.load(REPO_ROOT)

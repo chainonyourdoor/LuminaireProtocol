@@ -16,15 +16,19 @@ from luminaire.proc import fail, log, warn
 
 
 def _find_kleaf_config(kleaf_out_dir: Path) -> Path | None:
-    if not kleaf_out_dir.is_dir():
-        return None
-    direct = kleaf_out_dir / ".config"
-    if direct.is_file():
-        return direct
-    for child in kleaf_out_dir.iterdir():
-        candidate = child / ".config"
+    candidates = [
+        kleaf_out_dir / ".config",
+        kleaf_out_dir.parent / "kernel_aarch64_config" / "out_dir" / ".config",
+        kleaf_out_dir.parent / "kernel_aarch64_config" / ".config",
+    ]
+    for candidate in candidates:
         if candidate.is_file():
             return candidate
+    if kleaf_out_dir.is_dir():
+        for child in kleaf_out_dir.iterdir():
+            candidate = child / ".config"
+            if candidate.is_file():
+                return candidate
     return None
 
 
