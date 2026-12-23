@@ -96,6 +96,10 @@ on:
         description: "MGLRU"
         type: boolean
         default: false
+      rkpvb:
+        description: "RKP Boot State Green"
+        type: boolean
+        default: false
       lto_mode:
         description: "LTO"
         type: choice

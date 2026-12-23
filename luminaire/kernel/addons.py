@@ -2,7 +2,7 @@
 # Copyright (C) 2026 chainonyourdoor <https://github.com/chainonyourdoor>
 
 # ======================================================
-# ⚡ KERNEL — Addons (NoMount, Droidspaces, Re:Kernel, NTSync, MGLRU)
+# ⚡ KERNEL — Addons (NoMount, Droidspaces, Re:Kernel, NTSync, MGLRU, RKPVB)
 # ======================================================
 
 from __future__ import annotations
@@ -70,6 +70,7 @@ REKERNEL_X_RENAMES = (
 )
 
 NTSYNC_PATCHES_BASE = "https://github.com/WildKernels/kernel_patches/raw/main/common/ntsync"
+RKPVB_PATCH_URL = "https://raw.githubusercontent.com/midori01/gki_ksu_workflow/main/.github/patches/rkpvb.patch"
 
 MGLRU_MARKER = "luminaire: force MGLRU on"
 MGLRU_CAPS_ANCHOR = (
@@ -380,12 +381,45 @@ def _addon_mglru(ctx: BuildContext) -> bool:
     return True
 
 
+def _addon_rkpvb(ctx: BuildContext) -> bool:
+    log("🛡️ Integrating RKP Boot State Green (rkpvb)...")
+    apply_remote_patch("RKPVB", RKPVB_PATCH_URL, ctx.kernel_src, fuzz=0)
+
+    misc_dir = ctx.kernel_src / "drivers" / "misc"
+    misc_mk = misc_dir / "Makefile"
+    mk_text = misc_mk.read_text(encoding="utf-8", errors="replace")
+    if "CONFIG_RKPVB" not in mk_text:
+        misc_mk.write_text(mk_text.rstrip("\n") + "\nobj-$(CONFIG_RKPVB) += rkpvb/\n", encoding="utf-8")
+
+    misc_kc = misc_dir / "Kconfig"
+    kc_text = misc_kc.read_text(encoding="utf-8", errors="replace")
+    if 'source "drivers/misc/rkpvb/Kconfig"' not in kc_text:
+        lines = kc_text.splitlines()
+        last_end = max((idx for idx, line in enumerate(lines) if line.strip() == "endmenu"), default=-1)
+        if last_end == -1:
+            fail("RKPVB: endmenu anchor not found in drivers/misc/Kconfig!")
+        lines.insert(last_end, 'source "drivers/misc/rkpvb/Kconfig"')
+        misc_kc.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    if (
+        not (misc_dir / "rkpvb" / "rkpvb.c").is_file()
+        or "CONFIG_RKPVB" not in misc_mk.read_text(errors="replace")
+        or 'source "drivers/misc/rkpvb/Kconfig"' not in misc_kc.read_text(errors="replace")
+    ):
+        fail("RKPVB integration incomplete!")
+
+    gki_defconfig_enable(ctx, "CONFIG_RKPVB")
+    log("RKPVB driver integrated ✅")
+    return True
+
+
 ADDON_HANDLERS = {
     "nomount": _addon_nomount,
     "droidspaces": _addon_droidspaces,
     "rekernel": _addon_rekernel,
     "ntsync": _addon_ntsync,
     "mglru": _addon_mglru,
+    "rkpvb": _addon_rkpvb,
 }
 
 

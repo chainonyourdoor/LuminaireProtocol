@@ -6,5 +6,6 @@
   "bbrv3": ["bbr_skb_marked_lost", "tcp_bbr3_skb_marked_lost"],
   "ds4": "dualshock4_set_default_calibration",
   "kcompressd": "kcompressd",
-  "ntsync": "ntsync_misc"
+  "ntsync": "ntsync_misc",
+  "rkpvb": "rkpvb_init"
 }
