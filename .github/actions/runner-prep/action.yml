@@ -1,0 +1,44 @@
+name: "Runner Prep"
+description: "Free runner disk space, configure 24G swap, and tune swappiness"
+
+inputs:
+  is-make:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: "Free Disk Space"
+      shell: bash
+      env:
+        IS_MAKE: ${{ inputs.is-make }}
+      run: |
+        paths=(
+          /usr/share/dotnet
+          /usr/local/lib/android
+          /opt/ghc
+          /usr/lib/jvm
+          /usr/share/swift
+          /usr/local/share/powershell
+          /var/lib/docker
+          /var/cache/snapd
+          /home/linuxbrew
+        )
+        if [ "${IS_MAKE}" != "true" ]; then
+          paths+=(/usr/share/miniconda)
+        fi
+        sudo rm -rf "${paths[@]}" 2>/dev/null || true
+        mkdir -p /dev/shm/ldcache
+        df -h
+
+    - name: "Setup Swap Space"
+      shell: bash
+      run: |
+        sudo swapoff /mnt/swapfile 2>/dev/null || true
+        sudo rm -f /mnt/swapfile
+        sudo fallocate -l 24G /mnt/swapfile
+        sudo chmod 600 /mnt/swapfile
+        sudo mkswap /mnt/swapfile
+        sudo swapon /mnt/swapfile
+        sudo sysctl -w vm.swappiness=80
+        free -h

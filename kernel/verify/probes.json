@@ -1,0 +1,10 @@
+{
+  "bore": "sched_init_bore",
+  "reflex": "reflex_gov",
+  "adios": "adios_init",
+  "le9uo": "vm_workingset_protection_update_handler",
+  "bbrv3": "bbr_skb_marked_lost",
+  "ds4": "dualshock4_set_default_calibration",
+  "kcompressd": "kcompressd",
+  "ntsync": "ntsync_misc"
+}

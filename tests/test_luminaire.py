@@ -1,0 +1,298 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 chainonyourdoor <https://github.com/chainonyourdoor>
+
+# ======================================================
+# 🧪 TESTS — Luminaire Framework Unit Tests
+# ======================================================
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from luminaire.build.branding import _ensure_scmversion_support, _set_defconfig_localversion
+from luminaire.build.defconfig import apply_fragment_to_defconfig, extract_default_lsm
+from luminaire.build.verify import verify_build
+from luminaire.context import BuildContext, format_ksu_version, parse_build_system
+from luminaire.features import Features
+from luminaire.kernel.addons import patch_mglru_vmscan
+from luminaire.kernel.core import patch_mkcompile_h, patch_module_bypass, patch_openssl3_compat
+from luminaire.ksu.checkpoint import _resolve_component, derive_checkpoint_components
+from luminaire.ksu.susfs import align_input_hook, deinline_patch
+from luminaire.ksu.variants import correct_version_display, finalize_version_display, ksu_wire
+from luminaire.patch import gki_defconfig_enable, resolve_versioned_patch, scan_patch_rejects
+from luminaire.proc import LuminaireError
+from luminaire.release.telegram import (
+    assert_all_variants_staged,
+    build_post_payload,
+    build_shared_env,
+    load_metas,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class FeaturesAndContextTests(unittest.TestCase):
+    def test_features_load_and_resolvers(self) -> None:
+        features = Features.load(REPO_ROOT)
+        self.assertEqual(features.resolve_android_version("6.1"), "android14")
+        self.assertEqual(features.resolve_android_version("6.12"), "android16")
+        self.assertEqual(features.resolve_kernel_branch("6.1", "lts"), "android14-6.1-lts")
+        self.assertEqual(features.resolve_kernel_branch("6.1", "base"), "android14-6.1")
+        self.assertEqual(features.kabi_patches("5.10"), ["sysvipc_below_6_12", "posix_mqueue_5_10"])
+        self.assertEqual(features.kabi_patches("6.12"), ["sysvipc_6_12"])
+        self.assertTrue(features.supports_version("patches", "bore", "6.12"))
+        self.assertFalse(features.supports_version("patches", "bore", "5.10"))
+
+    def test_parse_build_system(self) -> None:
+        self.assertEqual(parse_build_system("Kleaf - AOSP"), ("KLEAF", "aosp"))
+        self.assertEqual(parse_build_system("Make - Neutron"), ("MAKE", "neutron"))
+        self.assertEqual(parse_build_system("Make - ZyC"), ("MAKE", "zyc"))
+
+
+class DefconfigAndCorePatchTests(unittest.TestCase):
+    def test_kleaf_fragment_no_double_config_prefix(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            defconfig = tmp / "gki_defconfig"
+            fragment = tmp / "luminaire.fragment"
+            defconfig.write_text("CONFIG_UBSAN=y\nCONFIG_RCU_TRACE=y\nCONFIG_SWAP=n\n", encoding="utf-8")
+            fragment.write_text("# CONFIG_UBSAN is not set\nCONFIG_RCU_TRACE=n\nCONFIG_SWAP=y\n", encoding="utf-8")
+
+            apply_fragment_to_defconfig(defconfig, fragment)
+            lines = defconfig.read_text(encoding="utf-8").splitlines()
+            self.assertIn("# CONFIG_UBSAN is not set", lines)
+            self.assertIn("# CONFIG_RCU_TRACE is not set", lines)
+            self.assertIn("CONFIG_SWAP=y", lines)
+            self.assertFalse(any("CONFIG_CONFIG_" in l for l in lines))
+
+    def test_extract_default_lsm_scoped_to_config_lsm(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            kconfig = Path(tmp_str) / "Kconfig"
+            kconfig.write_text(
+                'config LSM\n'
+                '\tstring "Ordered list of enabled LSMs"\n'
+                '\tdefault "lockdown,yama,selinux" if DEFAULT_SECURITY_SELINUX\n'
+                '\tdefault "landlock,lockdown,yama,selinux,bpf"\n'
+                '\n'
+                'config UNRELATED_AFTER_LSM\n'
+                '\tstring "Other"\n'
+                '\tdefault "wrong_value"\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(extract_default_lsm(kconfig), "landlock,lockdown,yama,selinux,bpf")
+
+    def test_openssl3_compat_handles_61_612_and_510(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            f61 = tmp / "extract-61.c"
+            f61.write_text("#ifdef USE_PKCS11_ENGINE\nstatic const char *key_pass;\n#endif\n", encoding="utf-8")
+            self.assertTrue(patch_openssl3_compat(f61))
+            self.assertIn("#define USE_PKCS11_ENGINE", f61.read_text(encoding="utf-8"))
+            self.assertFalse(patch_openssl3_compat(f61))
+
+            f612 = tmp / "extract-612.c"
+            f612.write_text("#  define USE_PKCS11_ENGINE\n#ifdef USE_PKCS11_ENGINE\nstatic const char *key_pass;\n#endif\n", encoding="utf-8")
+            self.assertFalse(patch_openssl3_compat(f612))
+
+            f510 = tmp / "extract-510.c"
+            f510.write_text("static const char *key_pass;\n", encoding="utf-8")
+            self.assertFalse(patch_openssl3_compat(f510))
+
+    def test_module_bypass_and_mkcompile_h_and_branding(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            ver_c = tmp / "module.c"
+            ver_c.write_text("bad_version:\n\treturn 0;\n", encoding="utf-8")
+            patch_module_bypass(ver_c)
+            self.assertIn("return 1;", ver_c.read_text(encoding="utf-8"))
+
+            mk = tmp / "mkcompile_h"
+            mk.write_text('CC_VERSION="$4"\nLD_VERSION=$(echo foo\n)\n', encoding="utf-8")
+            self.assertTrue(patch_mkcompile_h(mk, "Neutron Clang 20.0.0"))
+            self.assertIn('CC_VERSION="Neutron Clang 20.0.0"', mk.read_text(encoding="utf-8"))
+
+            setlocal = tmp / "setlocalversion"
+            setlocal.write_text('scm_version() {\n\tcd "$srctree"\n\techo foo\n}\n', encoding="utf-8")
+            _ensure_scmversion_support(setlocal)
+            self.assertIn(".scmversion", setlocal.read_text(encoding="utf-8"))
+
+            defcfg = tmp / "gki_defconfig"
+            defcfg.write_text('CONFIG_LOCALVERSION="-4k"\n', encoding="utf-8")
+            _set_defconfig_localversion(defcfg, "")
+            self.assertEqual(defcfg.read_text(encoding="utf-8").strip(), 'CONFIG_LOCALVERSION=""')
+
+
+class PatchAndKsuTests(unittest.TestCase):
+    def test_resolve_versioned_patch_fallback(self) -> None:
+        base = REPO_ROOT / "kernel" / "patches" / "bore"
+        p612 = resolve_versioned_patch(base, "6.12", "bore-v*.patch", base / "bore-v7.0.1.patch")
+        self.assertEqual(p612.name, "bore-v7.0.2.patch")
+        p61 = resolve_versioned_patch(base, "6.1", "bore-v*.patch", base / "bore-v7.0.1.patch")
+        self.assertEqual(p61.name, "bore-v7.0.1.patch")
+
+    def test_scan_patch_rejects(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            src = Path(tmp_str)
+            (src / "ok.c").write_text("", encoding="utf-8")
+            scan_patch_rejects(src)
+            (src / "bad.c.rej").write_text("reject", encoding="utf-8")
+            with self.assertRaises(LuminaireError):
+                scan_patch_rejects(src)
+
+    def test_checkpoint_components_and_resolution(self) -> None:
+        self.assertEqual(derive_checkpoint_components("SUKISU", True), ["sukisu_builtin", "susfs_sukisu"])
+        self.assertEqual(derive_checkpoint_components("SUKISU", False), ["sukisu"])
+        self.assertEqual(derive_checkpoint_components("MIDORISU", True), ["midorisu", "susfs_midorisu", "midorisu_kow"])
+
+        manifest = {"ksu": {"pin": "aaaa1111", "skip": ["bbbb2222"]}}
+        self.assertEqual(_resolve_component(manifest, "ksu", "KSU", "cccc3333", "Release"), ("aaaa1111", False))
+        self.assertEqual(_resolve_component(manifest, "ksu", "KSU", "bbbb2222", "Build"), ("aaaa1111", False))
+        self.assertEqual(_resolve_component(manifest, "ksu", "KSU", "cccc3333", "Build"), ("cccc3333", True))
+
+    def test_finalize_version_display_with_and_without_uapi(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            gh_env = tmp / "gh_env"
+            gh_env.write_text("", encoding="utf-8")
+            klog = tmp / "kbuild.log"
+            klog.write_text("-- KernelSU version: 32776\n", encoding="utf-8")
+
+            old_env = os.environ.get("GITHUB_ENV")
+            os.environ["GITHUB_ENV"] = str(gh_env)
+            os.environ["KERNEL_VERSION"] = "6.1"
+            os.environ["KERNEL_VARIANT"] = "KSU"
+            try:
+                ctx = BuildContext.from_env(REPO_ROOT)
+                ctx.ksu_tag_name = "v1.0"
+                ctx.ksu_uapi_version = ""
+                ctx.kbuild_log = klog
+                finalize_version_display(ctx)
+                self.assertEqual(ctx.variant_version_display, "v1.0 (32776)")
+                self.assertIn("FINAL_KSU_VERSION_CODE=32776", gh_env.read_text(encoding="utf-8"))
+            finally:
+                if old_env is None:
+                    os.environ.pop("GITHUB_ENV", None)
+                else:
+                    os.environ["GITHUB_ENV"] = old_env
+
+    def test_susfs_input_hook_compat_and_deinline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            ksu_dir = tmp / "KernelSU"
+            (ksu_dir / "kernel").mkdir(parents=True)
+            ksud_c = ksu_dir / "kernel" / "ksud.c"
+            ksud_c.write_text("void foo(void) {\n\tksu_stop_input_hook_runtime();\n}\n", encoding="utf-8")
+            align_input_hook(ksu_dir)
+            self.assertIn("(void)0;", ksud_c.read_text(encoding="utf-8"))
+
+            (ksu_dir / "kernel" / "ksud.h").write_text("static inline void ksu_stop_input_hook_runtime(void) {}\n", encoding="utf-8")
+            ksud_c.write_text("void foo(void) {\n\tksu_stop_input_hook_runtime();\n}\n", encoding="utf-8")
+            align_input_hook(ksu_dir)
+            self.assertIn("ksu_stop_input_hook_runtime();", ksud_c.read_text(encoding="utf-8"))
+
+            in_patch = tmp / "in.patch"
+            out_patch = tmp / "out.patch"
+            in_patch.write_text(
+                "diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c\n"
+                "--- a/security/selinux/hooks.c\n"
+                "+++ b/security/selinux/hooks.c\n"
+                "@@ -1,2 +1,3 @@\n"
+                " a\n"
+                "+#ifdef CONFIG_KSU_SUSFS\n"
+                " b\n"
+                "diff --git a/fs/stat.c b/fs/stat.c\n"
+                "--- a/fs/stat.c\n"
+                "+++ b/fs/stat.c\n"
+                "@@ -1,2 +1,5 @@\n"
+                " a\n"
+                "+#ifdef CONFIG_KSU_SUSFS\n"
+                "+susfs_handle_stat();\n"
+                "+#endif\n"
+                " b\n",
+                encoding="utf-8",
+            )
+            deinline_patch(in_patch, out_patch)
+            result = out_patch.read_text(encoding="utf-8")
+            self.assertNotIn("security/selinux/hooks.c", result)
+            self.assertIn("susfs_handle_stat();", result)
+
+
+class VerifyAndTelegramTests(unittest.TestCase):
+    def test_verify_build_pass_and_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            os.environ["KERNEL_VERSION"] = "6.1"
+            os.environ["KERNEL_VARIANT"] = "KSU"
+            os.environ["BUILD_SYSTEM"] = "Make - Neutron"
+            os.environ["RUN_MODE"] = "Build"
+            os.environ["DRY_RUN"] = "false"
+            ctx = BuildContext.from_env(REPO_ROOT)
+            ctx.sublevel = "195"
+            ctx.localversion = "-android14-11-Luminaire"
+            ctx.applied_patches = ["bore"]
+            ctx.expected_configs = {"CONFIG_KSU=y", "CONFIG_SCHED_BORE=y"}
+
+            fake_out = tmp / "out"
+            (fake_out / "include" / "config").mkdir(parents=True)
+            (fake_out / "include" / "config" / "kernel.release").write_text("6.1.195-android14-11-Luminaire\n", encoding="utf-8")
+            (fake_out / ".config").write_text("CONFIG_KSU=y\nCONFIG_SCHED_BORE=y\n", encoding="utf-8")
+            (fake_out / "System.map").write_text("ffffffff80000000 T sched_init_bore.llvm.1234\n", encoding="utf-8")
+
+            orig_prop = BuildContext.out_dir
+            BuildContext.out_dir = property(lambda self: fake_out)  # type: ignore[assignment]
+            try:
+                verify_build(ctx)
+                (fake_out / ".config").write_text("CONFIG_KSU=y\n", encoding="utf-8")
+                with self.assertRaises(LuminaireError):
+                    verify_build(ctx)
+            finally:
+                BuildContext.out_dir = orig_prop  # type: ignore[assignment]
+
+    def test_telegram_payload_recursive_and_escaping(self) -> None:
+        features = Features.load(REPO_ROOT)
+        links = json.loads((REPO_ROOT / "release" / "telegram" / "links.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp_str:
+            stage = Path(tmp_str) / "nested"
+            stage.mkdir()
+            zip_file = stage / "Ak3-6.1.195-KSU+SUSFS-R1.zip"
+            meta = {
+                "variant": "KSU_SUSFS",
+                "variant_version": "v1.0 (32776/12)",
+                "susfs_version": "v2.4.0",
+                "linux_ver": "6.1.195",
+                "kernel_version": "6.1",
+                "kernel_branch": "android14-6.1-lts",
+                "kernel_source_owner": "chainonyourdoor",
+                "kernel_source_repo": "LuminaireKernel-6.1",
+                "compiler_string": "Neutron Clang 20.0.0",
+                "lto_mode": "THIN",
+                "addons": "rekernel,droidspaces,ntsync,mglru",
+                "skipped_addons": "",
+                "addon_versions": "rekernel=v1.0 + RKX v2.0,droidspaces=v1.0",
+                "patch_versions": "bore=v7.0.1",
+                "applied_patches": "bore,bbrv3",
+                "skipped_patches": "",
+            }
+            with zipfile.ZipFile(zip_file, "w") as zf:
+                zf.writestr("luminaire.json", json.dumps(meta))
+
+            metas = load_metas(Path(tmp_str))
+            self.assertEqual(len(metas), 1)
+            expected = json.dumps({"include": [{"kernel_variant": "KSU", "susfs": True}]})
+            assert_all_variants_staged(metas, expected)
+
+            env = build_shared_env(metas, {"RUN_MODE": "Release", "CHANGELOG": "Fix ```backticks```; Item 2", "TELEGRAM_GROUP": "LuminaireLab"})
+            payload, specs = build_post_payload(metas, env, features, links, [REPO_ROOT / "release" / "telegram" / "banner" / "banner.png"])
+            self.assertIn("````", payload["markdown"])
+            self.assertIn("LuminaireKernel-6.1.195", payload["markdown"])
+            self.assertIn("v2.4.0", payload["markdown"])
+            self.assertEqual(len(specs), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -60,10 +60,11 @@ runs:
         key: arsenal
 
     - name: "Restore Kernel Source Cache"
+      if: startsWith(inputs.build-system, 'Make')
       uses: actions/cache/restore@v6
       with:
         path: ~/kernel-cache
-        key: ${{ startsWith(inputs.build-system, 'Make') && format('kernel-{0}', inputs.kernel-branch) || format('kernel-kleaf-{0}', inputs.kernel-branch) }}
+        key: kernel-${{ inputs.kernel-branch }}
 
     - name: "Derive Cache Asset Names"
       id: asset-names

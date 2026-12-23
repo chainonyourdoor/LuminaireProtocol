@@ -146,9 +146,6 @@ env:
 
 jobs:
 
-  # ======================================================
-  # PREPARE MATRIX + ARSENAL
-  # ======================================================
   prepare-matrix:
     name: "Prepare Arsenal"
     runs-on: ubuntu-24.04
@@ -160,19 +157,18 @@ jobs:
       addons: ${{ steps.set.outputs.addons }}
       safe_ref: ${{ steps.set.outputs.safe_ref }}
       resolved_kernel_branch: ${{ steps.set.outputs.resolved_kernel_branch }}
-
       cache_refreshed: ${{ inputs.update_arsenal != 'no' }}
 
     env:
-      GH_API_TOKEN:     ${{ github.token }}
-      USE_KERNEL_CACHE: ${{ inputs.update_arsenal == 'no' }}
-      USE_AK3_CACHE:    ${{ inputs.update_arsenal == 'no' }}
-      USE_CLANG_CACHE:  ${{ inputs.update_arsenal == 'no' }}
-      KERNEL_VERSION:   ${{ inputs.kernel_version }}
+      GH_API_TOKEN:           ${{ github.token }}
+      USE_KERNEL_CACHE:       ${{ inputs.update_arsenal == 'no' }}
+      USE_AK3_CACHE:          ${{ inputs.update_arsenal == 'no' }}
+      USE_CLANG_CACHE:        ${{ inputs.update_arsenal == 'no' }}
+      KERNEL_VERSION:         ${{ inputs.kernel_version }}
       KERNEL_BRANCH_OVERRIDE: ${{ inputs.kernel_branch_override }}
-      BUILD_SYSTEM:     ${{ inputs.build_system }}
-      CCACHE_DIR:       ${{ startsWith(inputs.build_system, 'Make') && format('{0}/.ccache', github.workspace) || '' }}
-      CCACHE_MAXSIZE:   ${{ startsWith(inputs.build_system, 'Make') && '900M' || '' }}
+      BUILD_SYSTEM:           ${{ inputs.build_system }}
+      CCACHE_DIR:             ${{ startsWith(inputs.build_system, 'Make') && format('{0}/.ccache', github.workspace) || '' }}
+      CCACHE_MAXSIZE:         ${{ startsWith(inputs.build_system, 'Make') && '900M' || '' }}
 
     steps:
       - name: "Checkout"
@@ -186,33 +182,7 @@ jobs:
           KERNEL_VERSION:         ${{ inputs.kernel_version }}
           KERNEL_BRANCH_OVERRIDE: ${{ inputs.kernel_branch_override }}
           INPUTS_JSON:            ${{ toJSON(inputs) }}
-        run: |
-          matrix_json="$(jq -c --argjson susfs "$SUSFS_ENABLED" --slurpfile features kernel/features.json '
-            . as $in
-            | [$features[0].ksu | keys_unsorted[] | select($in[.] == true) | {kernel_variant: ascii_upcase, susfs: $susfs}]
-              + (if $in.vanilla == true then [{kernel_variant: "VANILLA", susfs: false}] else [] end)
-            | {include: .}' <<< "$INPUTS_JSON")"
-
-          if [ "$(jq '.include | length' <<< "$matrix_json")" -eq 0 ]; then
-            echo "No root solutions selected!"
-            exit 1
-          fi
-          echo "matrix=${matrix_json}" >> "$GITHUB_OUTPUT"
-
-          addons="$(jq -r --slurpfile features kernel/features.json '
-            . as $in
-            | [$features[0].addons | to_entries[]
-               | select(if .value.mountless then $in.mountless_engine == .key else $in[.key] == true end)
-               | .key]
-            | join(",")' <<< "$INPUTS_JSON")"
-          echo "addons=${addons}" >> "$GITHUB_OUTPUT"
-
-          echo "safe_ref=${REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
-
-          source functions.sh
-          RESOLVED_KERNEL_BRANCH="$(resolve_kernel_branch)"
-          verify_kernel_branch "$RESOLVED_KERNEL_BRANCH"
-          echo "resolved_kernel_branch=${RESOLVED_KERNEL_BRANCH}" >> "$GITHUB_OUTPUT"
+        run: python3 -m luminaire matrix
 
       - name: "Setup Arsenal"
         id: setup-arsenal
@@ -220,12 +190,9 @@ jobs:
         with:
           build-system:   ${{ inputs.build_system }}
           kernel-version: ${{ inputs.kernel_version }}
-          kernel-branch-override: ${{ inputs.kernel_branch_override }}
+          kernel-branch:  ${{ steps.set.outputs.resolved_kernel_branch }}
           update-arsenal: ${{ inputs.update_arsenal }}
 
-  # ======================================================
-  # BUILD VARIANT (parallel)
-  # ======================================================
   Start-Build:
     name: "Build Kernel (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
     runs-on: ubuntu-24.04
@@ -239,25 +206,24 @@ jobs:
       fail-fast: false
 
     env:
-      GH_API_TOKEN:                ${{ github.token }}
-      USE_KERNEL_CACHE:            "true"
-      USE_AK3_CACHE:               "true"
-      USE_CLANG_CACHE:             "true"
-      CACHE_REFRESHED:             ${{ needs.prepare-matrix.outputs.cache_refreshed }}
-      KERNEL_VARIANT:               ${{ matrix.kernel_variant }}
-      SUSFS_ENABLED:               ${{ matrix.susfs }}
-      KERNEL_VERSION:              ${{ inputs.kernel_version }}
-      KERNEL_BRANCH_OVERRIDE:      ${{ inputs.kernel_branch_override }}
-      KERNEL_COMMIT:               ${{ vars.KERNEL_COMMIT }}
-      LOCALVERSION_OVERRIDE:      ${{ inputs.localversion_override }}
-      BUILD_IDENTITY_OVERRIDE:  "chainonyourdoor@LuminaireCI"
-      LTO_MODE:                  ${{ inputs.lto_mode }}
-      RUN_MODE:                    ${{ inputs.run_mode }}
-      DRY_RUN:                     ${{ inputs.run_mode == 'Dry Run' }}
-      BUILD_SYSTEM:                ${{ inputs.build_system }}
-      ADDONS:                      ${{ needs.prepare-matrix.outputs.addons }}
-      CCACHE_DIR:                  ${{ startsWith(inputs.build_system, 'Make') && format('{0}/.ccache', github.workspace) || '' }}
-      CCACHE_MAXSIZE:              ${{ startsWith(inputs.build_system, 'Make') && '900M' || '' }}
+      GH_API_TOKEN:            ${{ github.token }}
+      USE_KERNEL_CACHE:        "true"
+      USE_AK3_CACHE:           "true"
+      USE_CLANG_CACHE:         "true"
+      CACHE_REFRESHED:         ${{ needs.prepare-matrix.outputs.cache_refreshed }}
+      KERNEL_VARIANT:          ${{ matrix.kernel_variant }}
+      SUSFS_ENABLED:           ${{ matrix.susfs }}
+      KERNEL_VERSION:          ${{ inputs.kernel_version }}
+      KERNEL_BRANCH_OVERRIDE:  ${{ inputs.kernel_branch_override }}
+      LOCALVERSION_OVERRIDE:   ${{ inputs.localversion_override }}
+      BUILD_IDENTITY_OVERRIDE: "chainonyourdoor@LuminaireCI"
+      LTO_MODE:                ${{ inputs.lto_mode }}
+      RUN_MODE:                ${{ inputs.run_mode }}
+      DRY_RUN:                 ${{ inputs.run_mode == 'Dry Run' }}
+      BUILD_SYSTEM:            ${{ inputs.build_system }}
+      ADDONS:                  ${{ needs.prepare-matrix.outputs.addons }}
+      CCACHE_DIR:              ${{ startsWith(inputs.build_system, 'Make') && format('{0}/.ccache', github.workspace) || '' }}
+      CCACHE_MAXSIZE:          ${{ startsWith(inputs.build_system, 'Make') && '900M' || '' }}
 
     steps:
       - name: "Checkout"
@@ -265,40 +231,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: "Free Disk Space"
-        run: |
-          sudo mv /usr/share/dotnet        /var/tmp/_trash_dotnet        2>/dev/null || true
-          sudo mv /usr/local/lib/android   /var/tmp/_trash_android       2>/dev/null || true
-          sudo mv /opt/ghc                 /var/tmp/_trash_ghc           2>/dev/null || true
-          sudo mv /usr/lib/jvm             /var/tmp/_trash_jvm           2>/dev/null || true
-          sudo mv /usr/share/swift         /var/tmp/_trash_swift         2>/dev/null || true
-          sudo mv /usr/local/share/powershell /var/tmp/_trash_pwsh      2>/dev/null || true
-          (sudo nice -n 19 ionice -c 3 rm -rf \
-            /var/tmp/_trash_dotnet /var/tmp/_trash_android /var/tmp/_trash_ghc \
-            /var/tmp/_trash_jvm /var/tmp/_trash_swift /var/tmp/_trash_pwsh \
-            /var/lib/docker /var/cache/snapd /home/linuxbrew \
-          ) &
-          mkdir -p /dev/shm/ldcache
-          if [ "${IS_MAKE}" != "true" ]; then
-            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/lib/jvm \
-                        /usr/share/swift /usr/local/share/powershell /var/lib/docker \
-                        /var/cache/snapd /home/linuxbrew /usr/share/miniconda
-          fi
-          df -h
-          wait
-
-      - name: "Setup Swap Space"
-        run: |
-          sudo swapoff /mnt/swapfile 2>/dev/null || true
-          sudo rm -f /mnt/swapfile
-          sudo fallocate -l 24G /mnt/swapfile
-          sudo chmod 600 /mnt/swapfile
-          sudo mkswap /mnt/swapfile
-          sudo swapon /mnt/swapfile
-          free -h
-
-      - name: "Tune Swappiness"
-        run: sudo sysctl -w vm.swappiness=80
+      - name: "Prepare Runner"
+        uses: ./.github/actions/runner-prep
+        with:
+          is-make: ${{ env.IS_MAKE }}
 
       - name: "Setup Build Environment"
         id: setup-build-env
@@ -307,9 +243,9 @@ jobs:
           build-system:   ${{ inputs.build_system }}
           ref-name:       ${{ needs.prepare-matrix.outputs.safe_ref }}
           kernel-branch:  ${{ needs.prepare-matrix.outputs.resolved_kernel_branch }}
-          kernel-variant:  ${{ matrix.kernel_variant }}
+          kernel-variant: ${{ matrix.kernel_variant }}
           susfs:          ${{ matrix.susfs }}
-          lto-mode:     ${{ inputs.lto_mode }}
+          lto-mode:       ${{ inputs.lto_mode }}
 
       - name: "Disk Usage"
         run: df -h && du -sh ~/kernel-cache/ 2>/dev/null || true
@@ -318,45 +254,26 @@ jobs:
         if: matrix.kernel_variant != 'VANILLA'
         env:
           MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
-        run: bash kernel/ksu/checkpoint/mirror_auth.sh
+        run: python3 -m luminaire mirror-auth
 
       - name: "Scout Upstream Refs"
         if: matrix.kernel_variant != 'VANILLA'
-        run: bash kernel/ksu/checkpoint/scout.sh
+        run: python3 -m luminaire scout
 
       - name: "Cooking (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
         id: build
-        run: bash build.sh
+        run: python3 -m luminaire build
 
       - name: "Ccache Stats"
         if: always() && env.IS_MAKE == 'true'
-        run: ~/ccache-bin/ccache --show-stats
+        run: '[ -x ~/ccache-bin/ccache ] && ~/ccache-bin/ccache --show-stats || true'
 
       - name: "Checkpoint (Sync/Promote/Blacklist)"
         if: always() && matrix.kernel_variant != 'VANILLA' && inputs.run_mode != 'Dry Run'
         env:
-          GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
+          GH_TOKEN:       ${{ secrets.PERSONAL_TOKEN }}
           PERSONAL_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
-          BUILD_OUTCOME: ${{ steps.build.outcome }}
-        run: |
-          case "$BUILD_OUTCOME" in
-            success|failure) OUTCOME="$BUILD_OUTCOME" ;;
-            *)               OUTCOME="inconclusive" ;;
-          esac
-
-          VARIANT_KEY="${KERNEL_VARIANT,,}"
-          if [ "$SUSFS_ENABLED" = "true" ]; then
-            case "$VARIANT_KEY" in
-              sukisu)  FORK_KEY="sukisu_builtin" ;;
-              *)       FORK_KEY="$VARIANT_KEY" ;;
-            esac
-            COMPONENTS="$FORK_KEY susfs_${VARIANT_KEY}"
-          else
-            COMPONENTS="$VARIANT_KEY"
-          fi
-          [ "$VARIANT_KEY" != "midorisu" ] || COMPONENTS="$COMPONENTS midorisu_kow"
-
-          bash kernel/ksu/checkpoint/engine.sh "$OUTCOME" $COMPONENTS
+        run: python3 -m luminaire checkpoint "${{ steps.build.outcome }}"
 
       - name: "Upload Zip"
         if: inputs.run_mode == 'Build' || inputs.run_mode == 'Release'
@@ -377,9 +294,6 @@ jobs:
           lto-asset-name:    ${{ steps.setup-build-env.outputs.lto-asset-name }}
           ccache-asset-name: ${{ steps.setup-build-env.outputs.ccache-asset-name }}
 
-  # ======================================================
-  # NOTIFY
-  # ======================================================
   notify:
     name: "Notify"
     runs-on: ubuntu-24.04
@@ -434,7 +348,7 @@ jobs:
           EXPECTED_MATRIX_JSON:      ${{ needs.prepare-matrix.outputs.matrix }}
           GITHUB_SERVER_URL:         ${{ github.server_url }}
           GITHUB_REPOSITORY:         ${{ github.repository }}
-        run: bash release/telegram/post.sh
+        run: python3 -m luminaire post
 
       - name: "Stop Local Bot API"
         if: always()

@@ -37,11 +37,19 @@ runs:
         USE_SUDO: ${{ inputs.use-sudo }}
         MAX_SIZE_MB: ${{ inputs.max-size-mb }}
       run: |
-        source "${GITHUB_WORKSPACE}/functions.sh"
-
         archive="/tmp/${ASSET_NAME}"
         SUDO=""
         [ "$USE_SUDO" = "true" ] && SUDO="sudo"
+
+        retry() {
+          local max="$1" attempt=1 delay=5; shift
+          while ! "$@"; do
+            [ "$attempt" -ge "$max" ] && return 1
+            sleep "$delay"
+            delay=$(( delay * 2 ))
+            attempt=$(( attempt + 1 ))
+          done
+        }
 
         skip_save() {
           echo "::warning::${LABEL} cache: $1 — not saved"

@@ -6,9 +6,8 @@ inputs:
     required: true
   kernel-version:
     required: true
-  kernel-branch-override:
-    required: false
-    default: ""
+  kernel-branch:
+    required: true
   update-arsenal:
     required: true
 
@@ -28,24 +27,6 @@ runs:
         BUILD_SYSTEM: ${{ inputs.build-system }}
       run: echo "clang_variant=${BUILD_SYSTEM#Make - }" >> "$GITHUB_OUTPUT"
 
-    - name: "Derive Cache Keys"
-      id: cache-keys
-      shell: bash
-      working-directory: ${{ github.workspace }}
-      env:
-        BUILD_SYSTEM: ${{ inputs.build-system }}
-        KERNEL_VERSION: ${{ inputs.kernel-version }}
-        KERNEL_BRANCH_OVERRIDE: ${{ inputs.kernel-branch-override }}
-      run: |
-        source functions.sh
-        KERNEL_BRANCH="$(resolve_kernel_branch)"
-        echo "arsenal_key=arsenal" >> "$GITHUB_OUTPUT"
-        if [[ "$BUILD_SYSTEM" == Make* ]]; then
-          echo "kernel_key=kernel-${KERNEL_BRANCH}" >> "$GITHUB_OUTPUT"
-        else
-          echo "kernel_key=kernel-kleaf-${KERNEL_BRANCH}" >> "$GITHUB_OUTPUT"
-        fi
-
     - name: "Force Refresh (delete old caches)"
       if: inputs.update-arsenal != 'no'
       shell: bash
@@ -54,14 +35,13 @@ runs:
         REPO: ${{ github.repository }}
         BUILD_SYSTEM: ${{ inputs.build-system }}
         UPDATE_ARSENAL: ${{ inputs.update-arsenal }}
-        ARSENAL_KEY: ${{ steps.cache-keys.outputs.arsenal_key }}
-        KERNEL_KEY: ${{ steps.cache-keys.outputs.kernel_key }}
+        KERNEL_BRANCH: ${{ inputs.kernel-branch }}
         CLANG_VARIANT: ${{ steps.clang-key.outputs.clang_variant }}
         REF_NAME: ${{ github.ref_name }}
       run: |
-        gh cache delete "$ARSENAL_KEY" -R "$REPO" 2>/dev/null || true
-        gh cache delete "$KERNEL_KEY" -R "$REPO" 2>/dev/null || true
+        gh cache delete "arsenal" -R "$REPO" 2>/dev/null || true
         if [[ "$BUILD_SYSTEM" == Make* ]]; then
+          gh cache delete "kernel-${KERNEL_BRANCH}" -R "$REPO" 2>/dev/null || true
           gh cache delete "clang-${CLANG_VARIANT}" -R "$REPO" 2>/dev/null || true
         fi
         if [ "$UPDATE_ARSENAL" = "fresh" ]; then
@@ -89,15 +69,16 @@ runs:
           ~/ccache-bin
           ~/ak3-cache
           ~/.apt-cache
-        key: ${{ steps.cache-keys.outputs.arsenal_key }}
+        key: arsenal
 
     - name: "Cache Kernel Source"
+      if: startsWith(inputs.build-system, 'Make')
       uses: actions/cache@v6
       with:
         path: ~/kernel-cache
-        key: ${{ steps.cache-keys.outputs.kernel_key }}
+        key: kernel-${{ inputs.kernel-branch }}
 
     - name: "Run Arsenal"
       shell: bash
       working-directory: ${{ github.workspace }}
-      run: bash arsenal.sh
+      run: python3 -m luminaire arsenal
