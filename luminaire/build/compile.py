@@ -154,6 +154,17 @@ def _detect_kleaf_clang(ctx: BuildContext) -> None:
     log(f"Compiler: {ctx.compiler_string} ✅")
 
 
+def build_kleaf_args(ctx: BuildContext) -> list[str]:
+    return [
+        "tools/bazel",
+        "build",
+        "--config=fast",
+        "--notrim",
+        f"--lto={ctx.lto_mode.lower()}",
+        *ctx.branding_kleaf_args,
+    ]
+
+
 def _compile_kleaf(ctx: BuildContext) -> None:
     if not ctx.branding_kleaf_args:
         fail("BRANDING_KLEAF_ARGS is empty — branding may not have run correctly!")
@@ -161,13 +172,7 @@ def _compile_kleaf(ctx: BuildContext) -> None:
     kleaf_env = os.environ.copy()
     kleaf_env.pop("JAVA_HOME", None)
 
-    kleaf_args = [
-        "tools/bazel",
-        "build",
-        "--config=fast",
-        f"--lto={ctx.lto_mode.lower()}",
-        *ctx.branding_kleaf_args,
-    ]
+    kleaf_args = build_kleaf_args(ctx)
 
     ctx.lto_cache_dir.mkdir(parents=True, exist_ok=True)
     apply_defconfig_kleaf(ctx)

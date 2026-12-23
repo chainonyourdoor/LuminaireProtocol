@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 from luminaire.build.branding import _ensure_scmversion_support, _set_defconfig_localversion
+from luminaire.build.compile import build_kleaf_args
 from luminaire.build.defconfig import apply_fragment_to_defconfig, extract_default_lsm
 from luminaire.build.verify import verify_build
 from luminaire.context import BuildContext, format_ksu_version, parse_build_system
@@ -52,6 +53,17 @@ class FeaturesAndContextTests(unittest.TestCase):
         self.assertEqual(parse_build_system("Kleaf - AOSP"), ("KLEAF", "aosp"))
         self.assertEqual(parse_build_system("Make - Neutron"), ("MAKE", "neutron"))
         self.assertEqual(parse_build_system("Make - ZyC"), ("MAKE", "zyc"))
+
+    def test_kleaf_args_disable_kmi_trim(self) -> None:
+        os.environ["KERNEL_VERSION"] = "6.6"
+        os.environ["KERNEL_VARIANT"] = "VANILLA"
+        os.environ["BUILD_SYSTEM"] = "Kleaf - AOSP"
+        os.environ["LTO_MODE"] = "THIN"
+        ctx = BuildContext.from_env(REPO_ROOT)
+        ctx.branding_kleaf_args = ["--noincompatible_strict_action_env"]
+        args = build_kleaf_args(ctx)
+        self.assertIn("--notrim", args)
+        self.assertIn("--lto=thin", args)
 
 
 class DefconfigAndCorePatchTests(unittest.TestCase):
