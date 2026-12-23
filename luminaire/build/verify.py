@@ -79,15 +79,16 @@ def verify_build(ctx: BuildContext) -> None:
         warn("Verify: final .config not found — config check skipped")
 
     if verify_sysmap.is_file() and probes_path.is_file():
-        probes: dict[str, str] = json.loads(probes_path.read_text(encoding="utf-8"))
+        probes: dict[str, str | list[str]] = json.loads(probes_path.read_text(encoding="utf-8"))
         sysmap_lines = verify_sysmap.read_text(encoding="utf-8", errors="replace").splitlines()
         missing_symbols = []
         for feature in [*ctx.applied_patches, *ctx.applied_addons]:
-            symbol = probes.get(feature, "")
-            if not symbol:
+            raw_probe = probes.get(feature)
+            if not raw_probe:
                 continue
-            if not _symbol_in_sysmap(sysmap_lines, symbol):
-                missing_symbols.append(f"{feature}:{symbol}")
+            candidates = [raw_probe] if isinstance(raw_probe, str) else list(raw_probe)
+            if not any(_symbol_in_sysmap(sysmap_lines, sym) for sym in candidates):
+                missing_symbols.append(f"{feature}:{'|'.join(candidates)}")
         if missing_symbols:
             warn(f"Verify: patch symbols missing from System.map (may be inlined): {' '.join(missing_symbols)}")
         else:

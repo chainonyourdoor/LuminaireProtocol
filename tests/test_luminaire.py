@@ -234,14 +234,18 @@ class VerifyAndTelegramTests(unittest.TestCase):
             ctx = BuildContext.from_env(REPO_ROOT)
             ctx.sublevel = "195"
             ctx.localversion = "-android14-11-Luminaire"
-            ctx.applied_patches = ["bore"]
+            ctx.applied_patches = ["bore", "bbrv3"]
             ctx.expected_configs = {"CONFIG_KSU=y", "CONFIG_SCHED_BORE=y"}
 
             fake_out = tmp / "out"
             (fake_out / "include" / "config").mkdir(parents=True)
             (fake_out / "include" / "config" / "kernel.release").write_text("6.1.195-android14-11-Luminaire\n", encoding="utf-8")
             (fake_out / ".config").write_text("CONFIG_KSU=y\nCONFIG_SCHED_BORE=y\n", encoding="utf-8")
-            (fake_out / "System.map").write_text("ffffffff80000000 T sched_init_bore.llvm.1234\n", encoding="utf-8")
+            (fake_out / "System.map").write_text(
+                "ffffffff80000000 T sched_init_bore.llvm.1234\n"
+                "ffffffff80000100 T tcp_bbr3_skb_marked_lost\n",
+                encoding="utf-8",
+            )
 
             orig_prop = BuildContext.out_dir
             BuildContext.out_dir = property(lambda self: fake_out)  # type: ignore[assignment]

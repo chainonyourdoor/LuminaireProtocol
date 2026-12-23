@@ -463,7 +463,7 @@ def _setup_bakasu(ctx: BuildContext) -> None:
     _patch_bakasu_multimanager(ksu_dir / "kernel" / "manager" / "manager_sign.h", ksu_dir / "kernel" / "manager" / "apk_sign.c")
     log("Patching KSU-Next manager compat...")
     _patch_bakasu_ksunext_compat(ksu_dir / "kernel" / "supercall" / "dispatch.c")
-    gki_defconfig_enable(ctx, "CONFIG_KSU", "CONFIG_KPM")
+    gki_defconfig_enable(ctx, "CONFIG_KSU")
     log("BakaSU ready ✅")
 
 
