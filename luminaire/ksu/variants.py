@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -500,14 +501,18 @@ def _setup_midorisu(ctx: BuildContext) -> None:
     script_text = http_fetch_text(MIDORISU_SETUP_SCRIPT_URL)
     if not re.search(r"^#!", script_text, re.M):
         fail("MidoriSU: setup_ksu.sh looks invalid (no shebang)!")
-    proc = run(
-        ["bash"],
-        cwd=ctx.kernel_src,
-        env={"KSU_VERSION": ctx.ksu_version_code},
-        input_text=script_text,
-        check=False,
-        timeout=int(os.environ.get("UPSTREAM_SETUP_TIMEOUT", "120")),
-    )
+    timeout = int(os.environ.get("UPSTREAM_SETUP_TIMEOUT", "120"))
+    try:
+        proc = run(
+            ["bash"],
+            cwd=ctx.kernel_src,
+            env={"KSU_VERSION": ctx.ksu_version_code},
+            input_text=script_text,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        fail(f"MidoriSU: setup_ksu.sh timed out after {timeout}s!")
     if proc.returncode != 0:
         fail("MidoriSU: setup_ksu.sh failed!")
     log("MidoriSU: manager and version set up ✅")

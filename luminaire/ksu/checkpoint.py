@@ -274,9 +274,7 @@ def _apply_and_push_worktree(
             if not messages:
                 return
             _save_manifest(manifest_file, data)
-            commit_msg = messages[0] if len(messages) == 1 else f"CHECKPOINT: update {len(messages)} entries ({messages[0].split('(')[-1]}"
-            if len(messages) > 1:
-                commit_msg = "\n".join([messages[0], "", *messages[1:]])
+            commit_msg = messages[0] if len(messages) == 1 else "\n".join([messages[0], "", *messages[1:]])
 
             git("add", manifest_rel, cwd=tree, env=git_env)
             if run_split(["git", "diff", "--cached", "--quiet"], cwd=tree, env=git_env).returncode == 0:
@@ -376,6 +374,7 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
 
     if outcome == "success":
         def _mutate_success(data: dict[str, Any]) -> list[str]:
+            promoted.clear()
             msgs: list[str] = []
             if sukisu_new_tag:
                 entry = data.get("sukisu_builtin", {})

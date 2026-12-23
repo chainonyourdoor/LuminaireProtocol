@@ -112,7 +112,6 @@ on:
           - "Dry Run"
           - "Warm Run"
           - "Build"
-          - "Release"
       changelog:
         description: "Changelog on Post"
         type: string
@@ -196,7 +195,7 @@ jobs:
   Start-Build:
     name: "Build Kernel (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     needs: prepare-matrix
     permissions:
       contents: write
@@ -276,7 +275,7 @@ jobs:
         run: python3 -m luminaire checkpoint "${{ steps.build.outcome }}"
 
       - name: "Upload Zip"
-        if: inputs.run_mode == 'Build' || inputs.run_mode == 'Release'
+        if: inputs.run_mode == 'Build'
         uses: actions/upload-artifact@v7
         with:
           path: post-stage/*.zip
@@ -293,12 +292,13 @@ jobs:
           lto-mode:          ${{ inputs.lto_mode }}
           lto-asset-name:    ${{ steps.setup-build-env.outputs.lto-asset-name }}
           ccache-asset-name: ${{ steps.setup-build-env.outputs.ccache-asset-name }}
+          build-succeeded:   ${{ steps.build.outcome == 'success' }}
 
   notify:
     name: "Notify"
     runs-on: ubuntu-24.04
     needs: [prepare-matrix, Start-Build]
-    if: (inputs.run_mode == 'Build' || inputs.run_mode == 'Release') && always()
+    if: inputs.run_mode == 'Build' && needs.prepare-matrix.result == 'success' && !cancelled()
 
     steps:
       - name: "Checkout"

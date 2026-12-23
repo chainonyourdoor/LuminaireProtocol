@@ -52,8 +52,7 @@ FRAGMENT_FEATURES: dict[str, list[Any]] = {
     ],
     "Debug": [
         "Full Kallsyms",
-        "UBSAN Disabled",
-        "RCU Trace Disabled",
+        "Stock BTF & UBSAN",
     ],
 }
 

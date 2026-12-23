@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -153,8 +154,12 @@ def run_upstream_setup(label: str, url: str, cwd: Path, ref: str = "", *, requir
             cmd.append(ref)
 
         def _exec() -> int:
-            proc = run(cmd, cwd=cwd, check=False, timeout=timeout)
-            return proc.returncode
+            try:
+                proc = run(cmd, cwd=cwd, check=False, timeout=timeout)
+                return proc.returncode
+            except subprocess.TimeoutExpired:
+                warn(f"{label}: setup.sh timed out after {timeout}s")
+                return 124
 
         if not retry_rc(3, _exec):
             if required:

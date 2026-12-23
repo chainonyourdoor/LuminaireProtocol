@@ -12,12 +12,16 @@ inputs:
   ccache-asset-name:
     description: "Release asset filename for the ccache archive"
     required: true
+  build-succeeded:
+    description: "Whether the kernel build succeeded (LTO cache is only saved on success)"
+    required: false
+    default: "true"
 
 runs:
   using: composite
   steps:
     - name: "Save LTO Cache"
-      if: startsWith(inputs.build-system, 'Make') && inputs.lto-mode == 'THIN'
+      if: inputs.build-succeeded == 'true' && startsWith(inputs.build-system, 'Make') && inputs.lto-mode == 'THIN'
       uses: ./.github/actions/save-release-cache
       with:
         asset-name: ${{ inputs.lto-asset-name }}
