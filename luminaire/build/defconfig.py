@@ -44,11 +44,8 @@ def apply_defconfig_make(ctx: BuildContext) -> None:
         _scripts_config(ctx, "--disable", "CONFIG_LTO_NONE")
         _scripts_config(ctx, "--disable", "CONFIG_LTO_CLANG_THIN")
         _scripts_config(ctx, "--enable", "CONFIG_LTO_CLANG_FULL")
-        _scripts_config(ctx, "--disable", "CONFIG_DEBUG_INFO_BTF")
-        _scripts_config(ctx, "--disable", "CONFIG_DEBUG_INFO_DWARF4")
-        _scripts_config(ctx, "--disable", "CONFIG_DEBUG_INFO_DWARF5")
-        _scripts_config(ctx, "--disable", "CONFIG_DEBUG_INFO")
-        _scripts_config(ctx, "--enable", "CONFIG_DEBUG_INFO_NONE")
+        _scripts_config(ctx, "--disable", "CONFIG_DEBUG_INFO_COMPRESSED_ZSTD")
+        _scripts_config(ctx, "--enable", "CONFIG_DEBUG_INFO_COMPRESSED_NONE")
         log("LTO: FULL ✅")
     else:
         if ctx.lto_mode != "NONE":

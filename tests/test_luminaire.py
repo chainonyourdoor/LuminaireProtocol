@@ -64,6 +64,15 @@ class FeaturesAndContextTests(unittest.TestCase):
         args = build_kleaf_args(ctx)
         self.assertIn("--notrim", args)
         self.assertIn("--lto=thin", args)
+        self.assertNotIn("--action_env=MALLOC_ARENA_MAX=2", args)
+
+        os.environ["LTO_MODE"] = "FULL"
+        ctx_full = BuildContext.from_env(REPO_ROOT)
+        ctx_full.branding_kleaf_args = ["--noincompatible_strict_action_env"]
+        args_full = build_kleaf_args(ctx_full)
+        self.assertIn("--notrim", args_full)
+        self.assertIn("--lto=full", args_full)
+        self.assertIn("--action_env=MALLOC_ARENA_MAX=2", args_full)
 
 
 class DefconfigAndCorePatchTests(unittest.TestCase):

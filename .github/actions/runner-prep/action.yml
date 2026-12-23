@@ -1,5 +1,5 @@
 name: "Runner Prep"
-description: "Free runner disk space, configure 24G swap, and tune swappiness"
+description: "Free runner disk space, stop unused services, and configure ZRAM + swap"
 
 inputs:
   is-make:
@@ -13,6 +13,9 @@ runs:
       env:
         IS_MAKE: ${{ inputs.is-make }}
       run: |
+        for svc in docker.socket docker containerd snapd.socket snapd mysql postgresql apache2 nginx mono-xsp4; do
+          sudo systemctl stop "$svc" 2>/dev/null || true
+        done
         paths=(
           /usr/share/dotnet
           /usr/local/lib/android
@@ -31,14 +34,40 @@ runs:
         mkdir -p /dev/shm/ldcache
         df -h
 
-    - name: "Setup Swap Space"
+    - name: "Setup ZRAM & Swap Space"
       shell: bash
       run: |
-        sudo swapoff /mnt/swapfile 2>/dev/null || true
+        sudo swapoff -a 2>/dev/null || true
         sudo rm -f /mnt/swapfile
+
+        ZRAM_OK=0
+        if sudo modprobe zram 2>/dev/null && [ -b /dev/zram0 ] && command -v zramctl >/dev/null 2>&1; then
+          if [ -f /sys/module/zswap/parameters/enabled ]; then
+            echo N | sudo tee /sys/module/zswap/parameters/enabled >/dev/null || true
+          fi
+          sudo zramctl --reset /dev/zram0 2>/dev/null || true
+          if sudo zramctl --algorithm zstd --size 24G /dev/zram0 2>/dev/null || sudo zramctl --size 24G /dev/zram0 2>/dev/null; then
+            sudo mkswap /dev/zram0 >/dev/null
+            sudo swapon -p 100 /dev/zram0
+            ZRAM_OK=1
+          fi
+        fi
+
+        if [ "$ZRAM_OK" = "0" ] && [ -f /sys/module/zswap/parameters/enabled ]; then
+          echo zstd | sudo tee /sys/module/zswap/parameters/compressor >/dev/null 2>&1 || true
+          echo 50 | sudo tee /sys/module/zswap/parameters/max_pool_percent >/dev/null 2>&1 || true
+          echo Y | sudo tee /sys/module/zswap/parameters/enabled >/dev/null 2>&1 || true
+        fi
+
         sudo fallocate -l 24G /mnt/swapfile
         sudo chmod 600 /mnt/swapfile
-        sudo mkswap /mnt/swapfile
-        sudo swapon /mnt/swapfile
-        sudo sysctl -w vm.swappiness=80
+        sudo mkswap /mnt/swapfile >/dev/null
+        sudo swapon -p 10 /mnt/swapfile
+
+        sudo sysctl -w vm.swappiness=100 >/dev/null
+        sudo sysctl -w vm.page-cluster=0 >/dev/null 2>&1 || true
+        sudo sysctl -w vm.watermark_scale_factor=125 >/dev/null 2>&1 || true
+        sync
+        echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null || true
         free -h
+        swapon --show

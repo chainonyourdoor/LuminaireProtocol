@@ -127,7 +127,13 @@ def _compile_make(ctx: BuildContext) -> None:
     log("Building kernel...")
     start = time.monotonic()
     ctx.kbuild_log = ctx.out_dir / ".luminaire_kbuild.log"
-    rc = _run_and_tee([*make_args, f"CC={cc_arg}", "KALLSYMS_EXTRA_PASS=1"], ctx.kbuild_log)
+    make_env = None
+    if ctx.lto_mode == "FULL":
+        make_env = {
+            "MALLOC_ARENA_MAX": "2",
+            "MALLOC_MMAP_THRESHOLD_": "131072",
+        }
+    rc = _run_and_tee([*make_args, f"CC={cc_arg}", "KALLSYMS_EXTRA_PASS=1"], ctx.kbuild_log, env=make_env)
     if rc != 0:
         fail("Build failed!")
 
@@ -155,7 +161,7 @@ def _detect_kleaf_clang(ctx: BuildContext) -> None:
 
 
 def build_kleaf_args(ctx: BuildContext) -> list[str]:
-    return [
+    args = [
         "tools/bazel",
         "build",
         "--config=fast",
@@ -163,6 +169,12 @@ def build_kleaf_args(ctx: BuildContext) -> list[str]:
         f"--lto={ctx.lto_mode.lower()}",
         *ctx.branding_kleaf_args,
     ]
+    if ctx.lto_mode == "FULL":
+        args.extend([
+            "--action_env=MALLOC_ARENA_MAX=2",
+            "--action_env=MALLOC_MMAP_THRESHOLD_=131072",
+        ])
+    return args
 
 
 def _compile_kleaf(ctx: BuildContext) -> None:
@@ -171,6 +183,9 @@ def _compile_kleaf(ctx: BuildContext) -> None:
 
     kleaf_env = os.environ.copy()
     kleaf_env.pop("JAVA_HOME", None)
+    if ctx.lto_mode == "FULL":
+        kleaf_env["MALLOC_ARENA_MAX"] = "2"
+        kleaf_env["MALLOC_MMAP_THRESHOLD_"] = "131072"
 
     kleaf_args = build_kleaf_args(ctx)
 
