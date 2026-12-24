@@ -19,14 +19,13 @@ from luminaire.build.compile import build_kleaf_args
 from luminaire.build.defconfig import apply_fragment_to_defconfig, extract_default_lsm
 from luminaire.build.verify import _find_kleaf_config, verify_build
 from luminaire.context import BuildContext, format_ksu_version, parse_build_system
-from luminaire.features import Features
-from luminaire.kernel.addons import patch_mglru_vmscan
 from luminaire.kernel.core import patch_mkcompile_h, patch_module_bypass, patch_openssl3_compat
 from luminaire.ksu.checkpoint import _resolve_component, derive_checkpoint_components
 from luminaire.ksu.susfs import align_input_hook, deinline_patch
-from luminaire.ksu.variants import correct_version_display, finalize_version_display, ksu_wire
+from luminaire.ksu.runner import correct_version_display, finalize_version_display, ksu_wire
 from luminaire.patch import gki_defconfig_enable, resolve_versioned_patch, scan_patch_rejects
 from luminaire.proc import LuminaireError, github_summary, group
+from luminaire.registry import Features, load_feature_module
 from luminaire.release.telegram import (
     assert_all_variants_staged,
     build_post_payload,
@@ -219,17 +218,55 @@ class DefconfigAndCorePatchTests(unittest.TestCase):
 
 class PatchAndKsuTests(unittest.TestCase):
     def test_resolve_versioned_patch_fallback(self) -> None:
-        base = REPO_ROOT / "kernel" / "patches" / "bore"
+        base = REPO_ROOT / "features" / "patches" / "bore" / "patches"
         p612 = resolve_versioned_patch(base, "6.12", "bore-v*.patch")
         self.assertEqual(p612.name, "bore-v7.0.2.patch")
         p66 = resolve_versioned_patch(base, "6.6", "bore-v*.patch")
         self.assertEqual(p66.name, "bore-v7.0.1.patch")
         p61 = resolve_versioned_patch(base, "6.1", "bore-v*.patch")
         self.assertEqual(p61.name, "bore-v7.0.1.patch")
-        self.assertTrue((REPO_ROOT / "kernel" / "patches" / "addons" / "ntsync" / "6.6" / "ntsync-mainline.patch").is_file())
-        self.assertTrue((REPO_ROOT / "kernel" / "patches" / "kabi" / "sysvipc_below_6_12.patch").is_file())
-        self.assertTrue((REPO_ROOT / "kernel" / "patches" / "ds4" / "6.1" / "ds4-clones.patch").is_file())
-        self.assertTrue((REPO_ROOT / "kernel" / "patches" / "ds4" / "6.6" / "ds4-clones.patch").is_file())
+        self.assertTrue((REPO_ROOT / "features" / "addons" / "ntsync" / "patches" / "6.6" / "ntsync-mainline.patch").is_file())
+        self.assertTrue((REPO_ROOT / "kernel" / "kabi" / "sysvipc_below_6_12.patch").is_file())
+        self.assertTrue((REPO_ROOT / "features" / "patches" / "ds4" / "patches" / "6.1" / "ds4-clones.patch").is_file())
+        self.assertTrue((REPO_ROOT / "features" / "patches" / "ds4" / "patches" / "6.6" / "ds4-clones.patch").is_file())
+
+        with tempfile.TemporaryDirectory() as tmp_str:
+            common_dir = Path(tmp_str) / "common"
+            common_dir.mkdir()
+            generic = common_dir / "generic.patch"
+            generic.write_text("diff\n", encoding="utf-8")
+            self.assertEqual(resolve_versioned_patch(Path(tmp_str), "6.6", "*.patch"), generic)
+
+    def test_registry_autodiscovery_and_feature_scripts(self) -> None:
+        features = Features.load(REPO_ROOT)
+        self.assertEqual(len(features.tokens("patches")), 11)
+        self.assertEqual(len(features.tokens("addons")), 6)
+        self.assertEqual(len(features.tokens("ksu")), 7)
+        self.assertIn("bore", features.probes())
+        self.assertIn("rkpvb", features.probes())
+        links = features.telegram_links()
+        self.assertIn("MIDORISU", links["variants"])
+        self.assertIn("NoMount", links["mountless"])
+        self.assertIn("rkpvb", links["addons"])
+
+        for kind in ("patches", "addons", "ksu"):
+            for token in features.tokens(kind):
+                fdir = features.feature_dir(kind, token)
+                self.assertTrue((fdir / "meta.json").is_file(), f"Missing meta.json for {kind}/{token}")
+                self.assertTrue((fdir / "README.md").is_file(), f"Missing README.md for {kind}/{token}")
+                mod = load_feature_module(fdir)
+                if mod is not None:
+                    self.assertTrue(callable(getattr(mod, "apply", None)), f"{kind}/{token}/apply.py missing apply()")
+
+        for dev in ("duchamp", "onyx"):
+            ddir = REPO_ROOT / "devices" / dev
+            self.assertTrue((ddir / "device.json").is_file())
+            self.assertTrue((ddir / "README.md").is_file())
+
+        mglru_mod = load_feature_module(features.feature_dir("addons", "mglru"))
+        self.assertIsNotNone(mglru_mod)
+        assert mglru_mod is not None
+        self.assertTrue(callable(getattr(mglru_mod, "patch_mglru_vmscan", None)))
 
     def test_scan_patch_rejects(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
@@ -362,7 +399,7 @@ class VerifyAndTelegramTests(unittest.TestCase):
 
     def test_telegram_payload_recursive_and_escaping(self) -> None:
         features = Features.load(REPO_ROOT)
-        links = json.loads((REPO_ROOT / "release" / "telegram" / "links.json").read_text(encoding="utf-8"))
+        links = features.telegram_links()
         with tempfile.TemporaryDirectory() as tmp_str:
             stage = Path(tmp_str) / "nested"
             stage.mkdir()

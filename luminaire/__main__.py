@@ -18,13 +18,12 @@ from luminaire.build.compile import compile_kernel
 from luminaire.build.source import download_kernel_source
 from luminaire.build.verify import verify_build
 from luminaire.context import BuildContext, mode_emoji
-from luminaire.features import Features, verify_kernel_branch
-from luminaire.kernel.addons import run_addons
 from luminaire.kernel.core import run_core
-from luminaire.kernel.patches import run_device, run_patches
+from luminaire.kernel.runner import run_addons, run_device, run_patches
 from luminaire.ksu.checkpoint import derive_checkpoint_components, run_checkpoint_engine, run_scout
 from luminaire.ksu.mirrors import setup_mirror_auth
-from luminaire.ksu.variants import run_variant
+from luminaire.ksu.runner import run_variant
+from luminaire.registry import Features, verify_kernel_branch
 from luminaire.proc import (
     LuminaireError,
     fail,

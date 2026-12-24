@@ -1,0 +1,6 @@
+{
+  "name": "Kcompressd",
+  "order": 50,
+  "versions": ["6.1", "6.6", "6.12"],
+  "probe": "kcompressd"
+}

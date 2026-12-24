@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.features import KERNEL_SOURCE_OWNER, kernel_source_repo, kernel_source_url
+from luminaire.registry import KERNEL_SOURCE_OWNER, kernel_source_repo, kernel_source_url
 from luminaire.proc import download_file, fail, git, git_quiet, log, retry_rc, run, run_quiet
 
 

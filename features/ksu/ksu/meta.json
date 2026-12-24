@@ -1,0 +1,6 @@
+{
+  "name": "KernelSU",
+  "order": 10,
+  "versions": ["5.10", "5.15", "6.1", "6.6", "6.12"],
+  "link": "https://t.me/KernelSU_group/3234"
+}

@@ -23,7 +23,7 @@ def _scripts_config(ctx: BuildContext, *args: str) -> str:
 
 
 def apply_defconfig_make(ctx: BuildContext) -> None:
-    fragment = ctx.root_dir / "kernel" / "config" / "luminaire.fragment"
+    fragment = ctx.root_dir / "kernel" / "luminaire.fragment"
     log("Merging luminaire.fragment...")
     run([
         str(ctx.kernel_src / "scripts" / "kconfig" / "merge_config.sh"),
@@ -116,7 +116,7 @@ def extract_default_lsm(security_kconfig: Path) -> str:
 
 
 def apply_defconfig_kleaf(ctx: BuildContext) -> None:
-    fragment = ctx.root_dir / "kernel" / "config" / "luminaire.fragment"
+    fragment = ctx.root_dir / "kernel" / "luminaire.fragment"
     log("Applying Luminaire configs (fragment)...")
     apply_fragment_to_defconfig(ctx.defconfig_path, fragment)
     log("Fragment applied ✅")

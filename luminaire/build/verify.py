@@ -46,8 +46,7 @@ def verify_build(ctx: BuildContext) -> None:
         log("Verify: dry run — skipping")
         return
 
-    probes_path = ctx.root_dir / "kernel" / "verify" / "probes.json"
-    fragment_path = ctx.root_dir / "kernel" / "config" / "luminaire.fragment"
+    fragment_path = ctx.root_dir / "kernel" / "luminaire.fragment"
 
     if ctx.build_system == "KLEAF":
         verify_config = _find_kleaf_config(ctx.kleaf_out_dir)
@@ -82,8 +81,8 @@ def verify_build(ctx: BuildContext) -> None:
     else:
         warn("Verify: final .config not found — config check skipped")
 
-    if verify_sysmap.is_file() and probes_path.is_file():
-        probes: dict[str, str | list[str]] = json.loads(probes_path.read_text(encoding="utf-8"))
+    probes = ctx.features.probes()
+    if verify_sysmap.is_file() and probes:
         sysmap_lines = verify_sysmap.read_text(encoding="utf-8", errors="replace").splitlines()
         missing_symbols = []
         for feature in [*ctx.applied_patches, *ctx.applied_addons]:

@@ -1,0 +1,6 @@
+{
+  "name": "BBRv3",
+  "order": 20,
+  "versions": ["5.10", "5.15", "6.1", "6.6", "6.12"],
+  "probe": ["bbr_skb_marked_lost", "tcp_bbr3_skb_marked_lost"]
+}

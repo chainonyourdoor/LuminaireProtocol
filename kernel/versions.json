@@ -1,0 +1,43 @@
+{
+  "versions": {
+    "5.10": {
+      "android": "android12",
+      "android_number": "12",
+      "telegram_thread": "605",
+      "kabi": ["sysvipc_below_6_12", "posix_mqueue_5_10"]
+    },
+    "5.15": {
+      "android": "android13",
+      "android_number": "13",
+      "telegram_thread": "606",
+      "kabi": ["sysvipc_below_6_12"]
+    },
+    "6.1": {
+      "android": "android14",
+      "android_number": "14",
+      "telegram_thread": "626",
+      "kabi": ["sysvipc_below_6_12"]
+    },
+    "6.6": {
+      "android": "android15",
+      "android_number": "15",
+      "telegram_thread": "751",
+      "kabi": ["sysvipc_below_6_12"]
+    },
+    "6.12": {
+      "android": "android16",
+      "android_number": "16",
+      "telegram_thread": "755",
+      "kabi": ["sysvipc_6_12"]
+    }
+  },
+  "core": [
+    "dirty_flag",
+    "glibc",
+    "protected_exports",
+    "compiler_string",
+    "module_bypass",
+    "openssl3_compat",
+    "stock_config"
+  ]
+}

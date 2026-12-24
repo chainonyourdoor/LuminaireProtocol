@@ -14,7 +14,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from luminaire.features import Features
+from luminaire.registry import Features
 from luminaire.proc import fail, git, git_quiet, log, retry_rc, run_split, warn
 
 MIRROR_SOURCE_URL = {

@@ -1,0 +1,10 @@
+{
+  "name": "ADIOS",
+  "order": 70,
+  "versions": ["6.1", "6.6", "6.12"],
+  "patch_pattern": "adios-v*.patch",
+  "version_prefix": "adios",
+  "fuzz": 0,
+  "defconfig": ["CONFIG_MQ_IOSCHED_ADIOS"],
+  "probe": "adios_init"
+}

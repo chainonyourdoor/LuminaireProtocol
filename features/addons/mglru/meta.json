@@ -1,0 +1,6 @@
+{
+  "name": "MGLRU",
+  "order": 60,
+  "versions": ["6.1", "6.6", "6.12"],
+  "listed_as_patch": true
+}

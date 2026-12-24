@@ -13,8 +13,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from luminaire.features import Features
 from luminaire.proc import fail, warn
+from luminaire.registry import Features
 
 VARIANT_DISPLAY_NAMES = {
     "KSU": "KernelSU",
@@ -346,7 +346,7 @@ class BuildContext:
 
     @property
     def ksu_manifest_path(self) -> Path:
-        return self.root_dir / "kernel" / "ksu" / "manifests" / f"{self.android_version}-{self.kernel_version}.json"
+        return self.root_dir / "kernel" / "manifests" / f"{self.android_version}-{self.kernel_version}.json"
 
     @property
     def susfs_active(self) -> bool:

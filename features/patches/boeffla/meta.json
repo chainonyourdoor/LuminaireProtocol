@@ -1,0 +1,8 @@
+{
+  "name": "Boeffla Wakelock Blocker",
+  "order": 90,
+  "versions": ["6.6"],
+  "patch_pattern": "boeffla.patch",
+  "fuzz": 0,
+  "defconfig": ["CONFIG_BOEFFLA_WL_BLOCKER"]
+}

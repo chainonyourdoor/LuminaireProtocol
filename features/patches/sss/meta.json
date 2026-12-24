@@ -1,0 +1,8 @@
+{
+  "name": "sss Governor",
+  "order": 100,
+  "versions": ["6.6"],
+  "patch_pattern": "sss.patch",
+  "fuzz": 0,
+  "defconfig": ["CONFIG_CPU_FREQ_GOV_SSS"]
+}

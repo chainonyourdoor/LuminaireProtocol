@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from luminaire.context import variant_display_name
-from luminaire.features import Features
+from luminaire.registry import Features
 from luminaire.ksu.mirrors import (
     checkpoint_branch,
     mirror_head_sha,
@@ -77,7 +77,7 @@ def run_scout(root_dir: Path) -> None:
     if not kernel_version:
         fail("scout: KERNEL_VERSION not set")
     android_version = features.resolve_android_version(kernel_version)
-    manifest_path = root_dir / "kernel" / "ksu" / "manifests" / f"{android_version}-{kernel_version}.json"
+    manifest_path = root_dir / "kernel" / "manifests" / f"{android_version}-{kernel_version}.json"
     if not manifest_path.is_file():
         warn(f"scout: no manifest yet for kernel {kernel_version} — treating as no pins/candidates yet")
     manifest = _load_manifest(manifest_path)
@@ -345,7 +345,7 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
         fail("checkpoint: KERNEL_VERSION not set")
 
     android_version = features.resolve_android_version(kernel_version)
-    manifest_rel = f"kernel/ksu/manifests/{android_version}-{kernel_version}.json"
+    manifest_rel = f"kernel/manifests/{android_version}-{kernel_version}.json"
     branch = checkpoint_branch()
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("PERSONAL_TOKEN", "")

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.ksu.mirrors import mirror_clone, mirror_clone_url, mirror_susfs_prefix
-from luminaire.ksu.variants import ksu_apply_pinned_commit, ksu_fall_back_to_pin
+from luminaire.ksu.runner import ksu_apply_pinned_commit, ksu_fall_back_to_pin
 from luminaire.patch import apply_patch, gki_defconfig_enable, patch_is_applied
 from luminaire.proc import fail, git_quiet, log, retry_rc, warn
 
@@ -343,7 +343,7 @@ def apply_susfs(ctx: BuildContext) -> None:
             ksu_apply_pinned_commit(ctx, f"{ctx.kernel_variant.lower()}_kow", 0, f"SuSFS de-inlined ({ctx.kernel_variant})")
             _after_ksu_enable_quirks(ctx, ksu_dir)
         elif ctx.kernel_variant in SUSFS_KSU_ENABLE_VARIANTS:
-            local_enable = ctx.root_dir / "kernel" / "ksu" / "susfs" / "patches" / f"10_enable_susfs_for_{ctx.kernel_variant.lower()}.patch"
+            local_enable = ctx.features.feature_dir("ksu", ctx.kernel_variant.lower()) / "patches" / f"10_enable_susfs_for_{ctx.kernel_variant.lower()}.patch"
             ksu_patch = local_enable if local_enable.is_file() else (susfs_dir / "kernel_patches" / "KernelSU" / "10_enable_susfs_for_ksu.patch")
             apply_patch(f"SuSFS 10_enable ({ctx.kernel_variant})", ksu_patch, ksu_dir, fuzz=3)
             _after_ksu_enable_quirks(ctx, ksu_dir)

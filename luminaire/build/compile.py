@@ -19,8 +19,8 @@ from typing import Sequence
 
 from luminaire.build.defconfig import apply_defconfig_kleaf, apply_defconfig_make
 from luminaire.context import BuildContext
-from luminaire.kernel.patches import apply_kabi_patches
-from luminaire.ksu.variants import finalize_version_display
+from luminaire.kernel.runner import apply_kabi_patches
+from luminaire.ksu.runner import finalize_version_display
 from luminaire.proc import fail, log, run, run_split, warn
 
 

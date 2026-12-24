@@ -1,0 +1,6 @@
+{
+  "name": "le9uo",
+  "order": 40,
+  "versions": ["6.1", "6.6", "6.12"],
+  "probe": "vm_workingset_protection_update_handler"
+}

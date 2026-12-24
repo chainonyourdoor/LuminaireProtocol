@@ -103,14 +103,15 @@ def resolve_versioned_patch(
     pattern: str,
     fallback: Path | None = None,
 ) -> Path:
-    ver_dir = base_dir / kernel_version
-    if ver_dir.is_dir():
-        matches = sorted(ver_dir.glob(pattern))
-        if matches:
-            return matches[-1]
+    for sub in (kernel_version, "common"):
+        candidate_dir = base_dir / sub
+        if candidate_dir.is_dir():
+            matches = sorted(candidate_dir.glob(pattern))
+            if matches:
+                return matches[-1]
     if fallback is not None:
         return fallback
-    return ver_dir / pattern
+    return base_dir / kernel_version / pattern
 
 
 def gki_defconfig_enable(ctx: BuildContext, *options: str) -> None:

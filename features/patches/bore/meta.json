@@ -1,0 +1,10 @@
+{
+  "name": "BORE",
+  "order": 10,
+  "versions": ["6.1", "6.6", "6.12"],
+  "patch_pattern": "bore-v*.patch",
+  "version_prefix": "bore",
+  "fuzz": 0,
+  "defconfig": ["CONFIG_SCHED_BORE"],
+  "probe": "sched_init_bore"
+}

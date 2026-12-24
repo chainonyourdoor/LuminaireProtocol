@@ -1,0 +1,8 @@
+{
+  "name": "DS4 Clones",
+  "order": 80,
+  "versions": ["6.1", "6.6"],
+  "patch_pattern": "ds4-clones.patch",
+  "fuzz": 0,
+  "probe": "dualshock4_set_default_calibration"
+}

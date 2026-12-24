@@ -1,0 +1,10 @@
+{
+  "name": "Reflex",
+  "order": 60,
+  "versions": ["6.1", "6.6", "6.12"],
+  "patch_pattern": "reflex-v*.patch",
+  "version_prefix": "reflex",
+  "fuzz": 0,
+  "defconfig": ["CONFIG_CPU_FREQ_GOV_REFLEX"],
+  "probe": "reflex_gov"
+}

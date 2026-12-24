@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from luminaire.context import BuildContext, variant_display_name
-from luminaire.features import KERNEL_SOURCE_OWNER, Features, kernel_source_repo
 from luminaire.proc import fail, github_summary, log, run_split, warn
+from luminaire.registry import KERNEL_SOURCE_OWNER, Features, kernel_source_repo
 
 RICH_LIMIT = 32768
 META_NAME = "luminaire.json"
@@ -134,16 +134,6 @@ def stage_post(ctx: BuildContext) -> None:
         zf.writestr(META_NAME, json.dumps(meta, indent=2) + "\n")
 
     log(f"Post stage ready: {ctx.zip_name} ({ctx.variant_key}) ✅")
-
-
-def _load_links(root_dir: Path) -> dict[str, Any]:
-    path = root_dir / "release" / "telegram" / "links.json"
-    if not path.is_file():
-        return {}
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
-        return {}
 
 
 def variant_sort_key(key: str) -> int:
@@ -559,7 +549,7 @@ def run_post(root_dir: Path) -> None:
         fail(f"Telegram: unknown RUN_MODE '{run_mode}' — expected Build or Release")
 
     features = Features.load(root_dir)
-    links = _load_links(root_dir)
+    links = features.telegram_links()
     delivery = os.environ.get("DELIVERY_TARGET", "Community").strip()
     api_base = os.environ.get("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")
     upload_timeout = int(os.environ.get("TELEGRAM_UPLOAD_TIMEOUT", "900"))
@@ -619,7 +609,7 @@ def run_post(root_dir: Path) -> None:
         msg_id = resp.get("result", {}).get("message_id", "")
         log(f"Sent ✅ {label} (message_id={msg_id})")
         rows = "\n".join(
-            f"| `{m.get('variant', '')}` | `{m.get('variant_version', '—')}` | `{m['_zip'].name}` |"
+            f"| `{m.get('variant', '')}` | `{m.get('variant_version', '—')}` | `{m.get('zip_name', '')}` |"
             for m in metas
         )
         github_summary(
