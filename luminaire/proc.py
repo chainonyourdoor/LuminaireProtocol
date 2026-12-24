@@ -46,7 +46,10 @@ def log(msg: str) -> None:
 
 
 def warn(msg: str) -> None:
-    print(f"{COLOR_YELLOW}[WARN]{COLOR_RESET} {msg}", flush=True)
+    if _in_github_actions():
+        print(f"::warning::{_escape_gha_data(msg)}", flush=True)
+    else:
+        print(f"{COLOR_YELLOW}[WARN]{COLOR_RESET} {msg}", flush=True)
 
 
 def fail(msg: str) -> None:

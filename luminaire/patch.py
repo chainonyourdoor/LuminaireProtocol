@@ -62,7 +62,7 @@ def apply_patch(
     if output.strip():
         print(output.rstrip(), flush=True)
     if "with fuzz" in output:
-        warn(f"{label}: some hunks applied with fuzz — context drifted, verify hunk placement")
+        log(f"{label}: applied with fuzz (context offset)")
     log(f"{label}: patch applied ✅")
 
 

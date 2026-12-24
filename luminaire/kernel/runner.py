@@ -41,14 +41,11 @@ def run_patches(ctx: BuildContext) -> None:
     with group("✨ Patches"):
         for feature in ctx.features.tokens("patches"):
             if ctx.features.device_disables("patches", feature):
-                warn(f"Patch '{feature}' is disabled for this device — skipping.")
+                log(f"Skipping patch '{feature}' (disabled for {ctx.features.device_name})")
                 ctx.skipped_patches.append(feature)
                 continue
             if not ctx.features.supports_version("patches", feature, ctx.kernel_version):
-                warn(
-                    f"Patch '{feature}' isn't backported for kernel {ctx.kernel_version} yet — skipping "
-                    "(always-on, not a user toggle; shows as N/A in the release caption, not a Disable)."
-                )
+                log(f"Skipping patch '{feature}' (not for kernel {ctx.kernel_version})")
                 ctx.skipped_patches.append(feature)
                 continue
             feature_dir = ctx.features.feature_dir("patches", feature)
@@ -92,7 +89,7 @@ def run_device(ctx: BuildContext) -> None:
         for feature, meta in ctx.features.device_patches().items():
             versions = meta.get("versions", [])
             if ctx.kernel_version not in versions:
-                warn(f"Device patch '{feature}' isn't available for kernel {ctx.kernel_version} — skipping.")
+                log(f"Skipping device patch '{feature}' (not for kernel {ctx.kernel_version})")
                 ctx.skipped_patches.append(feature)
                 continue
             _apply_device_patch(ctx, device, feature, meta)
@@ -111,11 +108,11 @@ def run_addons(ctx: BuildContext) -> None:
             if addon not in requested_set:
                 continue
             if ctx.features.device_disables("addons", addon):
-                warn(f"Addon '{addon}' is disabled for this device — skipping (shows as N/A in the release caption).")
+                log(f"Skipping addon '{addon}' (disabled for {ctx.features.device_name})")
                 ctx.skipped_addons.append(addon)
                 continue
             if not ctx.features.supports_version("addons", addon, ctx.kernel_version):
-                warn(f"Addon '{addon}' isn't backported for kernel {ctx.kernel_version} yet — skipping (shows as N/A, not Disable, in the release caption).")
+                log(f"Skipping addon '{addon}' (not for kernel {ctx.kernel_version})")
                 ctx.skipped_addons.append(addon)
                 continue
             feature_dir = ctx.features.feature_dir("addons", addon)
