@@ -50,9 +50,9 @@
     "skip": []
   },
   "finasu": {
-    "pin": "19ab34b16668c09dc62a544b1d6f500712c61807",
+    "pin": "feaa74ea2a33257d9334d0321815d0335580aa40",
     "skip": [],
-    "version": 33448
+    "version": 33452
   },
   "susfs_finasu": {
     "pin": "a660a45bb3c41394d62a91b505e003f0ee6c59f5",
