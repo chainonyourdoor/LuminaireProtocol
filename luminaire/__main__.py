@@ -87,10 +87,10 @@ def cmd_matrix(_args: argparse.Namespace) -> None:
     log(f"Matrix: {len(include)} variant(s) | Branch: {resolved_branch} | Addons: {','.join(selected_addons) or 'none'} ✅")
 
 
-def cmd_arsenal(_args: argparse.Namespace) -> None:
+def cmd_prepare(_args: argparse.Namespace) -> None:
     ctx = BuildContext.from_env(_root_dir())
     print("========================================", flush=True)
-    print("  ✨ Luminaire Arsenal ✨", flush=True)
+    print("  ✨ Luminaire Prepare ✨", flush=True)
     print("========================================", flush=True)
     print(f"  🏷️ {ctx.android_version}-{ctx.kernel_version}", flush=True)
     print(f"  🖥️ CPU: {os.cpu_count() or 1} cores", flush=True)
@@ -107,16 +107,16 @@ def cmd_arsenal(_args: argparse.Namespace) -> None:
     ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
 
-    with group("📥 Arsenal Download"):
-        download_kernel_source(ctx, arsenal_mode=True)
+    with group("📥 Pre-warm Caches"):
+        download_kernel_source(ctx, prepare_only=True)
         prepare_ak3_cache(ctx)
-        log("Arsenal downloaded ✅")
+        log("Caches pre-warmed ✅")
 
     with group("🏁 Finalize"):
         wait_for_apt(ctx)
 
     print("========================================", flush=True)
-    print("  ✅ Arsenal Ready! ✅", flush=True)
+    print("  ✅ Environment Ready! ✅", flush=True)
     print(f"  🏷️ {ctx.android_version}-{ctx.kernel_version}", flush=True)
     print("========================================", flush=True)
 
@@ -153,7 +153,7 @@ def cmd_build(_args: argparse.Namespace) -> None:
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
 
     with group("📥 Kernel Source"):
-        download_kernel_source(ctx, arsenal_mode=False)
+        download_kernel_source(ctx, prepare_only=False)
         log("Kernel source ready ✅")
 
     with group("🔖 Branding"):
@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("matrix").set_defaults(func=cmd_matrix)
-    sub.add_parser("arsenal").set_defaults(func=cmd_arsenal)
+    sub.add_parser("prepare").set_defaults(func=cmd_prepare)
     sub.add_parser("mirror-auth").set_defaults(func=cmd_mirror_auth)
     sub.add_parser("scout").set_defaults(func=cmd_scout)
     sub.add_parser("build").set_defaults(func=cmd_build)

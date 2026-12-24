@@ -251,8 +251,8 @@ class BuildContext:
 
     def cache_freshness_note(self) -> str:
         if self.cache_refreshed:
-            return "pre-warmed fresh by Prepare Arsenal this run"
-        return "existing cache, no refresh requested — set 'Update Arsenal' to force"
+            return "pre-warmed fresh by Prepare Environment this run"
+        return "existing cache, no refresh requested — set 'Refresh Cache' to force"
 
     def susfs_version_tag(self) -> str:
         susfs_h = self.kernel_src / "include" / "linux" / "susfs.h"

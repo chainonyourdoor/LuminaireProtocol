@@ -1,32 +1,41 @@
 name: "Setup Build Environment"
-description: "Clang, arsenal, ccache, and LTO cache restore for Start-Build job"
+description: "Prepare or restore toolchain, tools, source, and build caches"
 
 inputs:
-  build-system:
+  mode:
+    description: "Execution mode: prepare or build"
     required: true
-  ref-name:
+  build-system:
     required: true
   kernel-branch:
     required: true
+  refresh-cache:
+    description: "Cache refresh mode for prepare: no, yes, or fresh"
+    required: false
+    default: "no"
+  ref-name:
+    description: "Sanitized git ref name for cache asset filenames (build mode)"
+    required: false
+    default: ""
   kernel-variant:
-    required: true
+    description: "KernelSU variant name (build mode)"
+    required: false
+    default: ""
   susfs:
-    required: true
+    description: "Whether SuSFS is enabled (build mode)"
+    required: false
+    default: "false"
   lto-mode:
-    required: true
+    description: "LTO mode (build mode)"
+    required: false
+    default: "NONE"
 
 outputs:
-  clang-variant:
-    description: "Stripped clang variant name (e.g. Cirrus, Neutron)"
-    value: ${{ steps.clang-key.outputs.clang_variant }}
-  clang-variant-upper:
-    description: "Uppercased clang variant (e.g. NEUTRON) — for cache asset filenames only, not cache keys"
-    value: ${{ steps.clang-key.outputs.clang_variant_upper }}
   ccache-asset-name:
-    description: "Release asset filename for this build's ccache archive"
+    description: "Cache archive filename for ccache"
     value: ${{ steps.asset-names.outputs.ccache_asset_name }}
   lto-asset-name:
-    description: "Release asset filename for this build's LTO cache archive"
+    description: "Cache archive filename for Thin LTO"
     value: ${{ steps.asset-names.outputs.lto_asset_name }}
 
 runs:
@@ -43,24 +52,84 @@ runs:
         echo "clang_variant=${variant}" >> "$GITHUB_OUTPUT"
         echo "clang_variant_upper=${variant^^}" >> "$GITHUB_OUTPUT"
 
+    - name: "Purge Stale Caches"
+      if: inputs.mode == 'prepare' && inputs.refresh-cache != 'no'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        BUILD_SYSTEM: ${{ inputs.build-system }}
+        REFRESH_CACHE: ${{ inputs.refresh-cache }}
+        KERNEL_BRANCH: ${{ inputs.kernel-branch }}
+        CLANG_VARIANT: ${{ steps.clang-key.outputs.clang_variant }}
+        REF_NAME: ${{ github.ref_name }}
+      run: |
+        gh cache delete "tools" -R "$REPO" 2>/dev/null || true
+        gh cache delete "arsenal" -R "$REPO" 2>/dev/null || true
+        if [[ "$BUILD_SYSTEM" == Make* ]]; then
+          gh cache delete "kernel-${KERNEL_BRANCH}" -R "$REPO" 2>/dev/null || true
+          gh cache delete "clang-${CLANG_VARIANT}" -R "$REPO" 2>/dev/null || true
+        fi
+        if [ "$REFRESH_CACHE" = "fresh" ]; then
+          echo "Fresh mode: purging ccache and LTO assets for ${REF_NAME}"
+          safe_ref="${REF_NAME//\//-}"
+          while IFS= read -r asset; do
+            [ -n "$asset" ] || continue
+            [[ "$asset" == *"-${safe_ref}.tar.zst" ]] || continue
+            gh release delete-asset cache "$asset" -R "$REPO" --yes 2>/dev/null || true
+            echo "Purged: $asset"
+          done < <(gh release view cache -R "$REPO" --json assets -q '.assets[].name' 2>/dev/null | grep -E '^(ccache|lto)-data-' || true)
+        fi
+
+    - name: "Cache Clang"
+      if: inputs.mode == 'prepare' && startsWith(inputs.build-system, 'Make')
+      uses: actions/cache@v6
+      with:
+        path: ~/clang-cache
+        key: clang-${{ steps.clang-key.outputs.clang_variant }}
+
+    - name: "Cache Tools"
+      if: inputs.mode == 'prepare'
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/ccache-bin
+          ~/ak3-cache
+          ~/.apt-cache
+        key: tools
+
+    - name: "Cache Kernel Source"
+      if: inputs.mode == 'prepare' && startsWith(inputs.build-system, 'Make')
+      uses: actions/cache@v6
+      with:
+        path: ~/kernel-cache
+        key: kernel-${{ inputs.kernel-branch }}
+
+    - name: "Prepare Build Environment"
+      if: inputs.mode == 'prepare'
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: python3 -m luminaire prepare
+
     - name: "Restore Clang Cache"
-      if: startsWith(inputs.build-system, 'Make')
+      if: inputs.mode == 'build' && startsWith(inputs.build-system, 'Make')
       uses: actions/cache/restore@v6
       with:
         path: ~/clang-cache
         key: clang-${{ steps.clang-key.outputs.clang_variant }}
 
-    - name: "Restore Arsenal Cache"
+    - name: "Restore Tools Cache"
+      if: inputs.mode == 'build'
       uses: actions/cache/restore@v6
       with:
         path: |
           ~/ccache-bin
           ~/ak3-cache
           ~/.apt-cache
-        key: arsenal
+        key: tools
 
     - name: "Restore Kernel Source Cache"
-      if: startsWith(inputs.build-system, 'Make')
+      if: inputs.mode == 'build' && startsWith(inputs.build-system, 'Make')
       uses: actions/cache/restore@v6
       with:
         path: ~/kernel-cache
@@ -68,7 +137,7 @@ runs:
 
     - name: "Derive Cache Asset Names"
       id: asset-names
-      if: startsWith(inputs.build-system, 'Make')
+      if: inputs.mode == 'build' && startsWith(inputs.build-system, 'Make')
       shell: bash
       env:
         KERNEL_BRANCH: ${{ inputs.kernel-branch }}
@@ -87,16 +156,16 @@ runs:
         echo "lto_asset_name=lto-data-${suffix}" >> "$GITHUB_OUTPUT"
 
     - name: "Restore ccache"
-      if: startsWith(inputs.build-system, 'Make')
-      uses: ./.github/actions/restore-release-cache
+      if: inputs.mode == 'build' && startsWith(inputs.build-system, 'Make')
+      uses: ./.github/actions/cache-restore
       with:
         asset-name: ${{ steps.asset-names.outputs.ccache_asset_name }}
         label:      ccache
         base-dir:   ${{ github.workspace }}
 
     - name: "Restore LTO Cache"
-      if: startsWith(inputs.build-system, 'Make') && inputs.lto-mode == 'THIN'
-      uses: ./.github/actions/restore-release-cache
+      if: inputs.mode == 'build' && startsWith(inputs.build-system, 'Make') && inputs.lto-mode == 'THIN'
+      uses: ./.github/actions/cache-restore
       with:
         asset-name: ${{ steps.asset-names.outputs.lto_asset_name }}
         label:      LTO

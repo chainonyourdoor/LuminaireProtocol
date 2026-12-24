@@ -1,21 +1,21 @@
-name: "Save Release Cache"
-description: "Archive a directory and upload it to the 'cache' GitHub Release (failures only warn, they never fail the job)"
+name: "Cache Save"
+description: "Archive and upload a build cache to the 'cache' GitHub Release"
 
 inputs:
   asset-name:
-    description: "Release asset filename, e.g. ccache-data-android14-6.1-luminaire-KSU-NEUTRON-main.tar.zst"
+    description: "Cache archive filename, e.g. ccache-data-android14-6.1-lts-KSU-NEUTRON-main.tar.zst"
     required: true
   label:
-    description: "Name used in log lines, e.g. ccache"
+    description: "Cache label for logs, e.g. ccache"
     required: true
   base-dir:
-    description: "Directory the archive is rooted at (tar -C)"
+    description: "Base directory to archive from (tar -C)"
     required: true
   path:
-    description: "Path inside base-dir to archive"
+    description: "Relative path inside base-dir to archive"
     required: true
   use-sudo:
-    description: "Archive with sudo (for paths outside the workspace)"
+    description: "Archive with sudo (for paths outside workspace)"
     required: false
     default: "false"
   max-size-mb:
@@ -25,7 +25,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: "Save ${{ inputs.label }} to Release"
+    - name: "Save ${{ inputs.label }} Cache"
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -52,7 +52,7 @@ runs:
         }
 
         skip_save() {
-          echo "::warning::${LABEL} cache: $1 — not saved"
+          echo "::warning::${LABEL} cache: $1 — skipped"
           $SUDO rm -f "$archive"
           exit 0
         }
@@ -61,7 +61,7 @@ runs:
           gh release view cache --repo "$REPO" > /dev/null 2>&1 \
             || gh release create cache --repo "$REPO" \
                  --title "Cache Storage" \
-                 --notes "Automated cache storage for Luminaire build tools" \
+                 --notes "Automated build cache storage for Luminaire" \
                  --prerelease
         }
 
@@ -72,10 +72,9 @@ runs:
 
         size_mb=$(( $(stat -c%s "$archive") / 1024 / 1024 ))
         [ "$size_mb" -le "$MAX_SIZE_MB" ] || skip_save "archive is ${size_mb}MB, over the ${MAX_SIZE_MB}MB limit"
-        echo "${LABEL} cache size: ${size_mb}MB"
+        echo "Uploading ${LABEL} cache (${size_mb}MB)..."
 
-        retry 3 ensure_cache_release || skip_save "couldn't create the cache release"
-        echo "Uploading ${LABEL} cache asset..."
+        retry 3 ensure_cache_release || skip_save "couldn't create cache release"
         retry 3 gh release upload cache "$archive" --repo "$REPO" --clobber || skip_save "upload failed"
 
         $SUDO rm -f "$archive"

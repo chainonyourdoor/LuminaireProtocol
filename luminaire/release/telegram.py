@@ -479,7 +479,7 @@ def assert_all_variants_staged(metas: list[dict[str, Any]], expected_matrix_json
     if missing:
         fail(
             f"Aborting channel post: variant(s) selected but not staged — {', '.join(missing)}. "
-            "Check the Start-Build job for that variant before re-running Release."
+            "Check the build job for that variant before re-running."
         )
 
 

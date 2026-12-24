@@ -12,14 +12,14 @@ jobs:
     outputs:
       keys: ${{ steps.list.outputs.keys }}
     steps:
-      - name: "List arsenal-*/clang-*/kernel-* cache keys"
+      - name: "List tools/clang-*/kernel-* cache keys"
         id: list
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           KEYS=$(gh api "/repos/${REPO}/actions/caches?per_page=100" --paginate \
-            | jq -s '[.[].actions_caches[]?.key] | map(select(startswith("arsenal") or startswith("clang-") or startswith("kernel-"))) | unique')
+            | jq -s '[.[].actions_caches[]?.key] | map(select(. == "tools" or startswith("clang-") or startswith("kernel-"))) | unique')
           echo "Found $(echo "$KEYS" | jq 'length') cache(s) to keep alive:"
           echo "$KEYS" | jq -r '.[]'
           echo "keys=$(echo "$KEYS" | jq -c .)" >> "$GITHUB_OUTPUT"

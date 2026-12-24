@@ -127,13 +127,13 @@ on:
         options:
           - "Community"
           - "Private"
-      update_arsenal:
-        description: "Update Arsenal"
+      refresh_cache:
+        description: "Refresh Cache"
         type: choice
         default: "no"
         options:
-          - "yes"
           - "no"
+          - "yes"
           - "fresh"
       localversion_override:
         description: "Custom Local Version"
@@ -149,8 +149,8 @@ env:
 
 jobs:
 
-  prepare-matrix:
-    name: "Prepare Arsenal"
+  prepare:
+    name: "Prepare Environment"
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -160,13 +160,13 @@ jobs:
       addons: ${{ steps.set.outputs.addons }}
       safe_ref: ${{ steps.set.outputs.safe_ref }}
       resolved_kernel_branch: ${{ steps.set.outputs.resolved_kernel_branch }}
-      cache_refreshed: ${{ inputs.update_arsenal != 'no' }}
+      cache_refreshed: ${{ inputs.refresh_cache != 'no' }}
 
     env:
       GH_API_TOKEN:           ${{ github.token }}
-      USE_KERNEL_CACHE:       ${{ inputs.update_arsenal == 'no' }}
-      USE_AK3_CACHE:          ${{ inputs.update_arsenal == 'no' }}
-      USE_CLANG_CACHE:        ${{ inputs.update_arsenal == 'no' }}
+      USE_KERNEL_CACHE:       ${{ inputs.refresh_cache == 'no' }}
+      USE_AK3_CACHE:          ${{ inputs.refresh_cache == 'no' }}
+      USE_CLANG_CACHE:        ${{ inputs.refresh_cache == 'no' }}
       KERNEL_VERSION:         ${{ inputs.kernel_version }}
       KERNEL_BRANCH_OVERRIDE: ${{ inputs.kernel_branch_override }}
       BUILD_SYSTEM:           ${{ inputs.build_system }}
@@ -177,7 +177,7 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@v7
 
-      - name: "Build Variant Matrix"
+      - name: "Resolve Matrix"
         id: set
         env:
           SUSFS_ENABLED:          ${{ inputs.susfs == 'enable' }}
@@ -187,25 +187,25 @@ jobs:
           INPUTS_JSON:            ${{ toJSON(inputs) }}
         run: python3 -m luminaire matrix
 
-      - name: "Setup Arsenal"
-        id: setup-arsenal
-        uses: ./.github/actions/setup-arsenal
+      - name: "Setup Build Environment"
+        id: setup-build-env
+        uses: ./.github/actions/setup-build-env
         with:
-          build-system:   ${{ inputs.build_system }}
-          kernel-version: ${{ inputs.kernel_version }}
-          kernel-branch:  ${{ steps.set.outputs.resolved_kernel_branch }}
-          update-arsenal: ${{ inputs.update_arsenal }}
+          mode:          prepare
+          build-system:  ${{ inputs.build_system }}
+          kernel-branch: ${{ steps.set.outputs.resolved_kernel_branch }}
+          refresh-cache: ${{ inputs.refresh_cache }}
 
-  Start-Build:
+  build:
     name: "Build Kernel (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    needs: prepare-matrix
+    needs: prepare
     permissions:
       contents: write
       actions: write
     strategy:
-      matrix: ${{ fromJson(needs.prepare-matrix.outputs.matrix) }}
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
       fail-fast: false
 
     env:
@@ -213,7 +213,7 @@ jobs:
       USE_KERNEL_CACHE:        "true"
       USE_AK3_CACHE:           "true"
       USE_CLANG_CACHE:         "true"
-      CACHE_REFRESHED:         ${{ needs.prepare-matrix.outputs.cache_refreshed }}
+      CACHE_REFRESHED:         ${{ needs.prepare.outputs.cache_refreshed }}
       KERNEL_VARIANT:          ${{ matrix.kernel_variant }}
       SUSFS_ENABLED:           ${{ matrix.susfs }}
       KERNEL_VERSION:          ${{ inputs.kernel_version }}
@@ -224,7 +224,7 @@ jobs:
       RUN_MODE:                ${{ inputs.run_mode }}
       DRY_RUN:                 ${{ inputs.run_mode == 'Dry Run' }}
       BUILD_SYSTEM:            ${{ inputs.build_system }}
-      ADDONS:                  ${{ needs.prepare-matrix.outputs.addons }}
+      ADDONS:                  ${{ needs.prepare.outputs.addons }}
       CCACHE_DIR:              ${{ startsWith(inputs.build_system, 'Make') && format('{0}/.ccache', github.workspace) || '' }}
       CCACHE_MAXSIZE:          ${{ startsWith(inputs.build_system, 'Make') && '900M' || '' }}
 
@@ -243,9 +243,10 @@ jobs:
         id: setup-build-env
         uses: ./.github/actions/setup-build-env
         with:
+          mode:           build
           build-system:   ${{ inputs.build_system }}
-          ref-name:       ${{ needs.prepare-matrix.outputs.safe_ref }}
-          kernel-branch:  ${{ needs.prepare-matrix.outputs.resolved_kernel_branch }}
+          ref-name:       ${{ needs.prepare.outputs.safe_ref }}
+          kernel-branch:  ${{ needs.prepare.outputs.resolved_kernel_branch }}
           kernel-variant: ${{ matrix.kernel_variant }}
           susfs:          ${{ matrix.susfs }}
           lto-mode:       ${{ inputs.lto_mode }}
@@ -263,7 +264,7 @@ jobs:
         if: matrix.kernel_variant != 'VANILLA'
         run: python3 -m luminaire scout
 
-      - name: "Cooking (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
+      - name: "Build Kernel (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
         id: build
         run: python3 -m luminaire build
 
@@ -271,7 +272,7 @@ jobs:
         if: always() && env.IS_MAKE == 'true'
         run: '[ -x ~/ccache-bin/ccache ] && ~/ccache-bin/ccache --show-stats || true'
 
-      - name: "Checkpoint (Sync/Promote/Blacklist)"
+      - name: "Checkpoint"
         if: always() && matrix.kernel_variant != 'VANILLA' && inputs.run_mode != 'Dry Run'
         env:
           GH_TOKEN:       ${{ secrets.PERSONAL_TOKEN }}
@@ -287,22 +288,32 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
-      - name: "Save Build Caches"
-        if: always() && env.IS_MAKE == 'true'
-        timeout-minutes: 15
-        uses: ./.github/actions/save-build-caches
+      - name: "Save LTO Cache"
+        if: steps.build.outcome == 'success' && env.IS_MAKE == 'true' && inputs.lto_mode == 'THIN'
+        timeout-minutes: 10
+        uses: ./.github/actions/cache-save
         with:
-          build-system:      ${{ inputs.build_system }}
-          lto-mode:          ${{ inputs.lto_mode }}
-          lto-asset-name:    ${{ steps.setup-build-env.outputs.lto-asset-name }}
-          ccache-asset-name: ${{ steps.setup-build-env.outputs.ccache-asset-name }}
-          build-succeeded:   ${{ steps.build.outcome == 'success' }}
+          asset-name: ${{ steps.setup-build-env.outputs.lto-asset-name }}
+          label:      LTO
+          base-dir:   /
+          path:       dev/shm/ldcache
+          use-sudo:   "true"
+
+      - name: "Save ccache"
+        if: always() && env.IS_MAKE == 'true'
+        timeout-minutes: 10
+        uses: ./.github/actions/cache-save
+        with:
+          asset-name: ${{ steps.setup-build-env.outputs.ccache-asset-name }}
+          label:      ccache
+          base-dir:   ${{ github.workspace }}
+          path:       .ccache
 
   notify:
     name: "Notify"
     runs-on: ubuntu-24.04
-    needs: [prepare-matrix, Start-Build]
-    if: inputs.run_mode == 'Build' && needs.prepare-matrix.result == 'success' && !cancelled()
+    needs: [prepare, build]
+    if: inputs.run_mode == 'Build' && needs.prepare.result == 'success' && !cancelled()
 
     steps:
       - name: "Checkout"
@@ -349,7 +360,7 @@ jobs:
           RUN_MODE:                  ${{ inputs.run_mode }}
           KERNEL_VERSION:            ${{ inputs.kernel_version }}
           CHANGELOG:                 ${{ inputs.changelog }}
-          EXPECTED_MATRIX_JSON:      ${{ needs.prepare-matrix.outputs.matrix }}
+          EXPECTED_MATRIX_JSON:      ${{ needs.prepare.outputs.matrix }}
           GITHUB_SERVER_URL:         ${{ github.server_url }}
           GITHUB_REPOSITORY:         ${{ github.repository }}
         run: python3 -m luminaire post

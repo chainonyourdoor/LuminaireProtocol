@@ -130,10 +130,10 @@ def _download_kleaf_source(ctx: BuildContext) -> None:
         fail("repo sync failed! (see output above)")
 
 
-def download_kernel_source(ctx: BuildContext, *, arsenal_mode: bool = False) -> None:
+def download_kernel_source(ctx: BuildContext, *, prepare_only: bool = False) -> None:
     if ctx.build_system == "KLEAF":
-        if arsenal_mode:
-            log("Kleaf: workspace sync skipped in Prepare Arsenal (runner disk too small) — each build job syncs it directly")
+        if prepare_only:
+            log("Kleaf: workspace sync skipped in Prepare Environment (runner disk too small) — each build job syncs it directly")
             return
         _download_kleaf_source(ctx)
     else:

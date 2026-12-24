@@ -1,25 +1,25 @@
-name: "Restore Release Cache"
-description: "Restore a cache archive from the 'cache' GitHub Release (a miss only starts cold)"
+name: "Cache Restore"
+description: "Restore a build cache archive from the 'cache' GitHub Release"
 
 inputs:
   asset-name:
-    description: "Release asset filename, e.g. ccache-data-android14-6.1-luminaire-KSU-NEUTRON-main.tar.zst"
+    description: "Cache archive filename, e.g. ccache-data-android14-6.1-lts-KSU-NEUTRON-main.tar.zst"
     required: true
   label:
-    description: "Name used in log lines, e.g. ccache"
+    description: "Cache label for logs, e.g. ccache"
     required: true
   base-dir:
-    description: "Directory the archive is extracted into (tar -C)"
+    description: "Target directory for extraction (tar -C)"
     required: true
   use-sudo:
-    description: "Extract with sudo (for paths outside the workspace)"
+    description: "Extract with sudo (for paths outside workspace)"
     required: false
     default: "false"
 
 runs:
   using: composite
   steps:
-    - name: "Restore ${{ inputs.label }} from Release"
+    - name: "Restore ${{ inputs.label }} Cache"
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -41,12 +41,12 @@ runs:
 
         gh release view cache --repo "$REPO" > /dev/null 2>&1 || cold_start "cache release not found"
 
-        echo "Checking for ${LABEL} cache asset: ${ASSET_NAME}"
+        echo "Checking ${LABEL} cache: ${ASSET_NAME}"
         gh release download cache --repo "$REPO" --pattern "$ASSET_NAME" --dir /tmp/ 2> /dev/null \
           && [ -f "$archive" ] \
           || cold_start "asset not found (${ASSET_NAME})"
 
-        echo "Restoring ${LABEL} cache..."
+        echo "Extracting ${LABEL} cache..."
         $SUDO tar --zstd -xf "$archive" -C "$BASE_DIR" || cold_start "extraction failed"
 
         rm -f "$archive"
