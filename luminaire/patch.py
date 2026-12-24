@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import download_file, fail, log, retry_rc, run, run_split, warn
+from luminaire.proc import download_file, fail, log, ok, retry_rc, run, run_split, skip, warn
 
 
 def patch_is_applied(patch_file: Path, target_dir: Path, extra_args: tuple[str, ...] = ()) -> bool:
@@ -37,7 +37,7 @@ def apply_patch(
 
     extra: tuple[str, ...] = (f"--fuzz={fuzz}",) if fuzz is not None else ()
     if patch_is_applied(patch_file, target_dir, extra):
-        log(f"{label}: patch already applied, skipping.")
+        skip(f"{label}: already applied")
         return
 
     patch_text = patch_file.read_text(encoding="utf-8", errors="replace")
@@ -59,11 +59,8 @@ def apply_patch(
     if applied.returncode != 0:
         print(output, flush=True)
         fail(f"{label}: patch apply failed!")
-    if output.strip():
-        print(output.rstrip(), flush=True)
-    if "with fuzz" in output:
-        log(f"{label}: applied with fuzz (context offset)")
-    log(f"{label}: patch applied ✅")
+    suffix = " (with fuzz)" if "with fuzz" in output else ""
+    ok(f"{label}: applied {patch_file.name}{suffix}")
 
 
 def apply_remote_patch(
@@ -94,7 +91,7 @@ def scan_patch_rejects(kernel_src: Path) -> None:
         for rej in rejects:
             print(rej, flush=True)
         fail("Rejected patch hunks left in the kernel tree!")
-    log("No rejected patch hunks in the kernel tree ✅")
+    ok("No rejected patch hunks")
 
 
 def resolve_versioned_patch(

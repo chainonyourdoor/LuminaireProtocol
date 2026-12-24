@@ -11,7 +11,7 @@ from pathlib import Path
 from luminaire.context import BuildContext
 from luminaire.ksu.runner import ksu_integrate, ksu_publish_version, ksu_uapi_version
 from luminaire.patch import gki_defconfig_enable
-from luminaire.proc import fail, log, run_split, warn
+from luminaire.proc import fail, log, ok, run_split, skip, warn
 
 
 def _patch_branding(kernel_dir: Path, branch: str) -> None:
@@ -22,7 +22,7 @@ def _patch_branding(kernel_dir: Path, branch: str) -> None:
     )
     branded = f"KSU_VERSION_FULL := v$(VERSION_TAG)-Luminaire ({branch}@$(or $(call git_short_sha),unknown))"
     if any(branded in p.read_text(errors="replace") for p in candidates):
-        log("Branding already applied, skipping.")
+        skip("Branding: already applied")
         return
     target = next((p for p in candidates if version_full in p.read_text(errors="replace")), None)
     if target is None:
@@ -32,7 +32,7 @@ def _patch_branding(kernel_dir: Path, branch: str) -> None:
     if count == 0:
         fail("SukiSU-Nova branding: -DKSU_VERSION_FULL flag not found!")
     target.write_text(content.replace(version_full, branded), encoding="utf-8")
-    log(f"Branding injected into {target.name} ✅")
+    ok(f"Branding injected ({target.name})")
 
 
 def apply(ctx: BuildContext, _feature_dir: Path) -> None:
@@ -42,7 +42,6 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
     ref = os.environ.get("SUKISU_BUILTIN_REF", branch) if ctx.susfs_active else os.environ.get("SUKISU_REF", "")
 
     ksu_integrate(ctx, "SukiSU-Nova", ref, mirror_key, ksu_dir)
-    log("Applying Luminaire branding...")
     _patch_branding(ksu_dir / "kernel", branch)
 
     tags_out = run_split(["git", "-C", str(ksu_dir), "tag", "-l", "v[0-9]*", "--sort=-v:refname"]).stdout.splitlines()
@@ -75,4 +74,4 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
 
     ksu_publish_version(ctx)
     gki_defconfig_enable(ctx, "CONFIG_KSU", "CONFIG_KPM")
-    log("SukiSU-Nova ready ✅")
+    ok("SukiSU-Nova ready")

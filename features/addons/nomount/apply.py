@@ -8,7 +8,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import gki_defconfig_enable, run_upstream_setup
-from luminaire.proc import log, warn
+from luminaire.proc import log, ok, warn
 
 
 def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
@@ -33,18 +33,16 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
     if not (fs_dir / "nomount").is_symlink() or not makefile_ok or not kconfig_ok:
         warn("NoMount integration incomplete — kernel will build without NoMount")
         return False
-    log("NoMount integrated ✅")
 
-    log("Enabling NoMount config...")
     gki_defconfig_enable(ctx, "CONFIG_NOMOUNT")
 
+    ver = ""
     prop = ctx.kernel_src / "NoMount" / "module" / "module.prop"
     if prop.is_file():
         m = re.search(r"^version=(.+)$", prop.read_text(errors="replace"), re.M)
         if m:
             ver = m.group(1).strip()
             ctx.addon_versions["nomount"] = ver
-            log(f"NoMount version: {ver}")
 
-    log("NoMount setup done ✅")
+    ok(f"NoMount: integrated{f' ({ver})' if ver else ''}")
     return True

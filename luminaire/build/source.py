@@ -15,7 +15,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.registry import KERNEL_SOURCE_OWNER, kernel_source_repo, kernel_source_url
-from luminaire.proc import download_file, fail, git, git_quiet, log, retry_rc, run, run_quiet
+from luminaire.proc import download_file, fail, git, git_quiet, log, ok, retry_rc, run, run_quiet
 
 
 def _download_make_source(ctx: BuildContext) -> None:
@@ -24,7 +24,7 @@ def _download_make_source(ctx: BuildContext) -> None:
         log("Restoring kernel source from cache...")
         ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
         run(["cp", "-a", f"{ctx.home / 'kernel-cache'}/.", f"{ctx.kernel_dir}/"])
-        log(f"Kernel source restored ✅ ({ctx.cache_freshness_note()})")
+        ok(f"Kernel source restored ({ctx.cache_freshness_note()})")
         return
 
     log("Cloning kernel source...")
@@ -78,7 +78,7 @@ def _download_kleaf_source(ctx: BuildContext) -> None:
         log("Restoring Kleaf workspace from cache...")
         ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
         run(["cp", "-a", f"{ctx.home / 'kernel-cache'}/.", f"{ctx.kernel_dir}/"])
-        log(f"Kleaf workspace restored ✅ ({ctx.cache_freshness_note()})")
+        ok(f"Kleaf workspace restored ({ctx.cache_freshness_note()})")
         return
 
     repo_bin = _ensure_repo_tool(ctx)

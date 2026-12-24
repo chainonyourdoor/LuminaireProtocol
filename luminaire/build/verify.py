@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, log, warn
+from luminaire.proc import fail, log, ok, skip, warn
 
 
 def _find_kleaf_config(kleaf_out_dir: Path) -> Path | None:
@@ -43,7 +43,7 @@ def _symbol_in_sysmap(sysmap_lines: list[str], symbol: str) -> bool:
 
 def verify_build(ctx: BuildContext) -> None:
     if ctx.dry_run:
-        log("Verify: dry run — skipping")
+        skip("Verify: dry run")
         return
 
     fragment_path = ctx.root_dir / "kernel" / "luminaire.fragment"
@@ -62,14 +62,14 @@ def verify_build(ctx: BuildContext) -> None:
         actual_release = release_file.read_text(encoding="utf-8", errors="replace").strip() if release_file.is_file() else "<none>"
         if actual_release != expected_release:
             fail(f"Verify: kernel.release is '{actual_release}', expected '{expected_release}'")
-        log(f"Verify: kernel.release {actual_release} ✅")
+        ok(f"Verify: kernel.release {actual_release}")
 
     if verify_config is not None and verify_config.is_file():
         config_lines = set(verify_config.read_text(encoding="utf-8", errors="replace").splitlines())
         missing_configs = sorted(opt for opt in ctx.expected_configs if opt not in config_lines)
         if missing_configs:
             fail(f"Verify: enabled by the pipeline but absent from the final .config: {' '.join(missing_configs)}")
-        log(f"Verify: all {len(ctx.expected_configs)} feature configs active in .config ✅")
+        ok(f"Verify: all {len(ctx.expected_configs)} feature configs active in .config")
 
         if fragment_path.is_file():
             missing_frag = []
@@ -95,8 +95,8 @@ def verify_build(ctx: BuildContext) -> None:
         if missing_symbols:
             warn(f"Verify: patch symbols missing from System.map (may be inlined): {' '.join(missing_symbols)}")
         else:
-            log("Verify: patch symbols present in System.map ✅")
+            ok("Verify: patch symbols present in System.map")
     elif not verify_sysmap.is_file():
         warn("Verify: System.map not found — symbol check skipped")
 
-    log("Verify complete ✅")
+    ok("Verify complete")

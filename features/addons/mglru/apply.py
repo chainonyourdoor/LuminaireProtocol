@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, log, warn
+from luminaire.proc import fail, ok, skip, warn
 
 MGLRU_MARKER = "luminaire: force MGLRU on"
 MGLRU_CAPS_ANCHOR = (
@@ -32,7 +32,7 @@ MGLRU_STATE_REPLACEMENT = "\t\tif (i == LRU_GEN_CORE)\n\t\t\tlru_gen_change_stat
 def patch_mglru_vmscan(path: Path) -> None:
     content = path.read_text(encoding="utf-8", errors="replace")
     if MGLRU_MARKER in content:
-        log("mglru_force_enable: already patched — skipping")
+        skip("mglru: already patched")
         return
     if MGLRU_CAPS_ANCHOR not in content:
         fail("mglru_force_enable: caps anchor not found in expected form")
@@ -41,7 +41,7 @@ def patch_mglru_vmscan(path: Path) -> None:
     content = content.replace(MGLRU_CAPS_ANCHOR, MGLRU_CAPS_REPLACEMENT, 1)
     content = content.replace(MGLRU_STATE_ANCHOR, MGLRU_STATE_REPLACEMENT, 1)
     path.write_text(content, encoding="utf-8")
-    log("mglru_force_enable: all caps forced, CORE state hardcoded ✅")
+    ok("mglru: force-enable applied (CORE hardcoded)")
 
 
 def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
@@ -54,5 +54,4 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
         warn("store_enabled() not found in this kernel's shape — MGLRU doesn't exist here or its shape changed, skipping")
         return False
     patch_mglru_vmscan(vmscan)
-    log("mglru force-enable applied ✅")
     return True

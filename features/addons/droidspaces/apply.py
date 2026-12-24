@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import git, git_quiet, log, retry, retry_rc, warn
+from luminaire.proc import git, git_quiet, log, ok, retry, retry_rc, warn
 
 DROIDSPACES_REPO = "https://github.com/ravindu644/Droidspaces-OSS"
 DROIDSPACES_GUIDE = "Documentation/Kernel-Configuration.md"
@@ -152,8 +152,7 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
     for cfg in configs:
         ctx.expected_configs.add(f"{cfg}=y")
 
-    log("Droidspaces configs enabled ✅")
+    ok(f"Droidspaces: enabled{f' ({version})' if version else ''}")
     if version:
         ctx.addon_versions["droidspaces"] = version
-        log(f"Droidspaces version: {version}")
     return True

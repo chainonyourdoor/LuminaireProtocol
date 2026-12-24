@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 from luminaire.registry import Features
-from luminaire.proc import fail, git, git_quiet, log, retry_rc, run_split, warn
+from luminaire.proc import fail, git, git_quiet, log, ok, retry_rc, run_split, warn
 
 MIRROR_SOURCE_URL = {
     "bakasu": "https://github.com/Baka-SU/BakaSU",
@@ -113,7 +113,7 @@ def setup_mirror_auth() -> None:
     probe = run_split(["git", "ls-remote", "--heads", mirror_clone_url("ksu")], timeout=60)
     if probe.returncode != 0:
         fail(f"mirror access: {mirror_repo('ksu')} not reachable with the token")
-    log("mirror access ready ✅")
+    ok("mirror access ready")
 
 
 def _version_sort_key(tag: str) -> list[tuple[int, int | str]]:
@@ -205,7 +205,7 @@ def mirror_clone(key: str, target_dir: Path, ref: str) -> bool:
             shutil.rmtree(target_dir, ignore_errors=True)
             return False
 
-    log(f"mirror: {key} ready at {ref[:12]} ✅")
+    ok(f"mirror: {key} ready at {ref[:12]}")
     return True
 
 

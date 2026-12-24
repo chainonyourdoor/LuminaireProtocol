@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, log, run, run_split, warn
+from luminaire.proc import fail, log, ok, run, run_split, skip, warn
 
 RE_CONFIG_SET = re.compile(r"^(CONFIG_[A-Za-z0-9_]+)=(.*)$")
 RE_CONFIG_UNSET = re.compile(r"^# (CONFIG_[A-Za-z0-9_]+) is not set$")
@@ -33,41 +33,41 @@ def apply_defconfig_make(ctx: BuildContext) -> None:
         str(ctx.out_dir / ".config"),
         str(fragment),
     ])
-    log("Fragment merged ✅")
+    ok("Fragment merged")
 
     if ctx.lto_mode == "THIN":
         _scripts_config(ctx, "--disable", "CONFIG_LTO_NONE")
         _scripts_config(ctx, "--disable", "CONFIG_LTO_CLANG_FULL")
         _scripts_config(ctx, "--enable", "CONFIG_LTO_CLANG_THIN")
-        log("LTO: THIN ✅")
+        ok("LTO: THIN")
     elif ctx.lto_mode == "FULL":
         _scripts_config(ctx, "--disable", "CONFIG_LTO_NONE")
         _scripts_config(ctx, "--disable", "CONFIG_LTO_CLANG_THIN")
         _scripts_config(ctx, "--enable", "CONFIG_LTO_CLANG_FULL")
         _scripts_config(ctx, "--disable", "CONFIG_DEBUG_INFO_COMPRESSED_ZSTD")
         _scripts_config(ctx, "--enable", "CONFIG_DEBUG_INFO_COMPRESSED_NONE")
-        log("LTO: FULL ✅")
+        ok("LTO: FULL")
     else:
         if ctx.lto_mode != "NONE":
             warn(f"Unknown LTO_MODE value '{ctx.lto_mode}', defaulting to NONE")
         _scripts_config(ctx, "--disable", "CONFIG_LTO_CLANG_FULL")
         _scripts_config(ctx, "--disable", "CONFIG_LTO_CLANG_THIN")
         _scripts_config(ctx, "--enable", "CONFIG_LTO_NONE")
-        log("LTO: NONE ✅")
+        ok("LTO: NONE")
 
     _scripts_config(ctx, "--disable", "CONFIG_TRIM_UNUSED_KSYMS")
 
-    log("Luminaire defconfig applied ✅")
+    ok("Luminaire defconfig applied")
 
     if ctx.bbg_enabled:
         current_lsm = _scripts_config(ctx, "--state", "CONFIG_LSM").strip('"')
         if not current_lsm or current_lsm == "undef":
             warn("BBG: CONFIG_LSM state unknown — skipping LSM patch")
         elif "baseband_guard" in current_lsm.split(","):
-            log("BBG: baseband_guard already in CONFIG_LSM ✅")
+            skip("BBG: baseband_guard already in CONFIG_LSM")
         else:
             _scripts_config(ctx, "--set-str", "CONFIG_LSM", f"{current_lsm},baseband_guard")
-            log("BBG: baseband_guard appended to CONFIG_LSM ✅")
+            ok("BBG: baseband_guard appended to CONFIG_LSM")
 
 
 def apply_fragment_to_defconfig(defconfig: Path, fragment: Path) -> None:
@@ -119,7 +119,7 @@ def apply_defconfig_kleaf(ctx: BuildContext) -> None:
     fragment = ctx.root_dir / "kernel" / "luminaire.fragment"
     log("Applying Luminaire configs (fragment)...")
     apply_fragment_to_defconfig(ctx.defconfig_path, fragment)
-    log("Fragment applied ✅")
+    ok("Fragment applied")
 
     if not ctx.bbg_enabled:
         return
@@ -132,7 +132,7 @@ def apply_defconfig_kleaf(ctx: BuildContext) -> None:
         fail("BBG: could not determine CONFIG_LSM default from security/Kconfig!")
 
     if "baseband_guard" in current_lsm.split(","):
-        log("BBG: baseband_guard already in CONFIG_LSM ✅")
+        skip("BBG: baseband_guard already in CONFIG_LSM")
         return
 
     lines = [line for line in content.splitlines() if not line.startswith("CONFIG_LSM=")]

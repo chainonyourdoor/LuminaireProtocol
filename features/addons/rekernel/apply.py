@@ -10,7 +10,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import gki_defconfig_enable
-from luminaire.proc import fail, git, git_quiet, log, retry_rc, warn
+from luminaire.proc import fail, git, git_quiet, log, ok, retry_rc, warn
 
 REKERNEL_REPO = "https://github.com/Sakion-Team/Re-Kernel"
 REKERNEL_X_REPO = "https://github.com/myflavor/ReKernel-X"
@@ -113,5 +113,5 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
     gki_defconfig_enable(ctx, "CONFIG_REKERNEL", "CONFIG_REKERNEL_NETWORK", "CONFIG_REKERNEL_LEGACY_NETLINK")
     rkx_ver = f"v{rkx_tag.removeprefix('v')}"
     ctx.addon_versions["rekernel"] = f"{rk_tag} + RKX {rkx_ver}"
-    log("Re:Kernel integrated ✅")
+    ok(f"Re:Kernel: integrated ({rk_tag} + RKX {rkx_ver})")
     return True

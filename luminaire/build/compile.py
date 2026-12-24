@@ -21,13 +21,13 @@ from luminaire.build.defconfig import apply_defconfig_kleaf, apply_defconfig_mak
 from luminaire.context import BuildContext
 from luminaire.kernel.runner import apply_kabi_patches
 from luminaire.ksu.runner import finalize_version_display
-from luminaire.proc import fail, log, run, run_split, warn
+from luminaire.proc import fail, log, ok, run, run_split, skip, warn
 
 
 def write_dry_run_image(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("Luminaire Protocol — dry-run placeholder, not a real kernel image\n", encoding="utf-8")
-    log(f"🧪 DRY RUN — wrote placeholder image to {path} (compile skipped)")
+    skip(f"DRY RUN: wrote placeholder image to {path} (compile skipped)")
 
 
 def _run_and_tee(cmd: Sequence[str], log_path: Path, *, cwd: Path | None = None, env: dict[str, str] | None = None) -> int:
@@ -86,10 +86,10 @@ def _compile_make(ctx: BuildContext) -> None:
                 "#!/usr/bin/env bash\n"
                 f'exec ld.lld "$@" --thinlto-cache-dir={ctx.lto_cache_dir} --thinlto-jobs={ld_jobs} --threads={ld_jobs}\n'
             )
-            log(f"ThinLTO ld-wrapper enabled (cache: {ctx.lto_cache_dir}, jobs/threads: {ld_jobs}) ✅")
+            ok(f"ThinLTO ld-wrapper enabled (cache: {ctx.lto_cache_dir}, jobs/threads: {ld_jobs})")
         else:
             body = '#!/usr/bin/env bash\nexec ld.lld "$@" --threads=1\n'
-            log(f"ld-wrapper enabled: kernel {ctx.kernel_version} + LTO_MODE={ctx.lto_mode} (threads: 1, memory-bounded link) ✅")
+            ok(f"ld-wrapper enabled: kernel {ctx.kernel_version} + LTO={ctx.lto_mode} (threads: 1, memory-bounded)")
         ld_wrapper.write_text(body, encoding="utf-8")
         ld_wrapper.chmod(ld_wrapper.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         make_args.extend([f"LD={ld_wrapper}", f"HOSTLD={ld_wrapper}"])
@@ -138,7 +138,7 @@ def _compile_make(ctx: BuildContext) -> None:
         fail("Build failed!")
 
     ctx.build_seconds = int(time.monotonic() - start)
-    log(f"Build completed in {ctx.build_seconds}s ✅")
+    ok(f"Build completed in {ctx.build_seconds}s")
     finalize_version_display(ctx)
 
 
@@ -157,7 +157,7 @@ def _detect_kleaf_clang(ctx: BuildContext) -> None:
         ctx.compiler_string = "AOSP Clang"
         warn("Could not parse AOSP Clang version from --version output")
     os.environ["COMPILER_STRING"] = ctx.compiler_string
-    log(f"Compiler: {ctx.compiler_string} ✅")
+    ok(f"Compiler: {ctx.compiler_string}")
 
 
 def build_kleaf_args(ctx: BuildContext) -> list[str]:
@@ -214,7 +214,7 @@ def _compile_kleaf(ctx: BuildContext) -> None:
         fail("Canonical defconfig not found — config pass may have failed early")
 
     shutil.copy2(canonical, ctx.defconfig_path)
-    log(f"gki_defconfig canonicalized ✅ (from {canonical.parent.name}/defconfig)")
+    ok(f"gki_defconfig canonicalized (from {canonical.parent.name}/defconfig)")
 
     log("Applying KaBI patches...")
     apply_kabi_patches(ctx)
@@ -230,7 +230,7 @@ def _compile_kleaf(ctx: BuildContext) -> None:
         if rc != 0:
             fail("Kleaf build failed!")
         ctx.build_seconds = int(time.monotonic() - start)
-        log(f"Kleaf build completed in {ctx.build_seconds}s ✅")
+        ok(f"Kleaf build completed in {ctx.build_seconds}s")
         finalize_version_display(ctx)
 
         log("Diagnostic: inspecting version-string sources...")

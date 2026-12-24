@@ -25,6 +25,7 @@ from luminaire.proc import (
     http_fetch_text,
     latest_release_asset_url,
     log,
+    ok,
     retry_rc,
     run,
     run_split,
@@ -61,7 +62,7 @@ def _download_aosp(dest: Path) -> None:
         _extract_tar(archive, dest)
     finally:
         archive.unlink(missing_ok=True)
-    log("AOSP Clang downloaded ✅")
+    ok("AOSP Clang downloaded")
 
 
 def _download_cirrus(dest: Path) -> None:
@@ -75,7 +76,7 @@ def _download_cirrus(dest: Path) -> None:
         _extract_tar(archive, dest, strip_components=1)
     finally:
         archive.unlink(missing_ok=True)
-    log("Cirrus Clang downloaded ✅")
+    ok("Cirrus Clang downloaded")
 
 
 def _download_neutron(dest: Path) -> None:
@@ -94,7 +95,7 @@ def _download_neutron(dest: Path) -> None:
         run([str(antman), "--patch=glibc"], cwd=dest, check=False)
         if run_split([str(clang_bin), "--version"]).returncode != 0:
             fail("Neutron: clang binary still not executable after retry — aborting!")
-    log("Neutron Clang downloaded ✅")
+    ok("Neutron Clang downloaded")
 
 
 def _download_weebx(dest: Path) -> None:
@@ -108,7 +109,7 @@ def _download_weebx(dest: Path) -> None:
         _extract_tar(archive, dest, strip_components=1)
     finally:
         archive.unlink(missing_ok=True)
-    log("WeebX Clang downloaded ✅")
+    ok("WeebX Clang downloaded")
 
 
 def _download_zyc(dest: Path) -> None:
@@ -129,7 +130,7 @@ def _download_zyc(dest: Path) -> None:
         _extract_tar(archive, dest, strip_components=strip)
     finally:
         archive.unlink(missing_ok=True)
-    log("ZyC Clang downloaded ✅")
+    ok("ZyC Clang downloaded")
 
 
 DOWNLOADERS = {
@@ -190,7 +191,7 @@ def _provide_lld_runtime(clang_dir: Path) -> None:
 
     if run_split([str(lld), "--version"]).returncode != 0:
         fail("ld.lld still fails after libxml2-16 install!")
-    log("libxml2.so.16 ready ✅")
+    ok("libxml2.so.16 ready")
 
 
 def _copy_tree(src: Path, dst: Path) -> None:
@@ -217,7 +218,7 @@ def setup_clang(ctx: BuildContext) -> None:
             _copy_tree(neutron_cache, neutron_home)
         if run_split([str(ctx.tool_clang_dir / "bin" / "clang"), "--version"]).returncode == 0:
             clang_ready = True
-            log(f"Clang restored ✅ ({ctx.cache_freshness_note()})")
+            ok(f"Clang restored ({ctx.cache_freshness_note()})")
         else:
             warn("Clang binary not executable after cache restore — re-downloading...")
 
@@ -236,7 +237,7 @@ def setup_clang(ctx: BuildContext) -> None:
         _copy_tree(ctx.tool_clang_dir, cache_dir)
         if neutron_home.is_dir():
             _copy_tree(neutron_home, neutron_cache)
-        log("Clang downloaded and cached ✅")
+        ok("Clang downloaded and cached")
     else:
         _provide_lld_runtime(ctx.tool_clang_dir)
 
@@ -269,4 +270,4 @@ def setup_clang(ctx: BuildContext) -> None:
 
     os.environ["PATH"] = f"{ctx.tool_ccache_wrappers}:{os.environ['PATH']}"
     github_path(ctx.tool_ccache_wrappers)
-    log(f"Clang ready | {ctx.compiler_string} ✅")
+    ok(f"Clang ready | {ctx.compiler_string}")

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import gki_defconfig_enable, run_upstream_setup
-from luminaire.proc import fail, log
+from luminaire.proc import fail, log, ok
 
 
 def apply(ctx: BuildContext, _feature_dir: Path) -> None:
@@ -17,4 +17,4 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
         fail("BBG: inject failed — security/baseband-guard symlink not found!")
     gki_defconfig_enable(ctx, "CONFIG_BBG")
     ctx.bbg_enabled = True
-    log("BBG setup complete ✅ (CONFIG_LSM will be patched after defconfig)")
+    ok("BBG: integrated (CONFIG_LSM deferred to defconfig)")

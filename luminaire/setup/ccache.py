@@ -13,7 +13,7 @@ import stat
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, git_quiet, github_env, log, retry_rc, run, run_quiet
+from luminaire.proc import fail, git_quiet, github_env, log, ok, retry_rc, run, run_quiet
 from luminaire.setup.deps import wait_for_apt
 
 CCACHE_ECS_REPO = "https://github.com/cctv18/ccache-ECS"
@@ -37,7 +37,7 @@ def setup_ccache(ctx: BuildContext) -> None:
         log("Restoring ccache-ECS from cache...")
         shutil.copy2(cache_bin, ctx.tool_ccache_bin)
         _make_executable(ctx.tool_ccache_bin)
-        log(f"ccache-ECS restored ✅ ({ctx.cache_freshness_note()})")
+        ok(f"ccache-ECS restored ({ctx.cache_freshness_note()})")
     else:
         wait_for_apt(ctx)
         log("Building ccache-ECS from source...")
@@ -72,7 +72,7 @@ def setup_ccache(ctx: BuildContext) -> None:
         _make_executable(ctx.tool_ccache_bin)
         shutil.rmtree(src_dir, ignore_errors=True)
         shutil.rmtree(build_dir, ignore_errors=True)
-        log("ccache-ECS built and cached ✅")
+        ok("ccache-ECS built and cached")
 
     if ctx.ccache_dir is None:
         fail("ccache: CCACHE_DIR is not set!")

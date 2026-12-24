@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, log, run, run_split, warn
+from luminaire.proc import fail, log, ok, run, run_split, skip, warn
 
 PKGS_COMMON = (
     "git",
@@ -47,7 +47,7 @@ def start_apt_install(ctx: BuildContext) -> None:
     missing = [pkg for pkg in pkgs if run_split(["dpkg", "-s", pkg]).returncode != 0]
 
     if not missing:
-        log("All dependencies already installed ✅")
+        skip("All dependencies already installed")
         ctx.apt_proc = None
         return
 
@@ -120,4 +120,4 @@ def wait_for_apt(ctx: BuildContext) -> None:
     if archives.is_dir():
         for deb in archives.glob("*.deb"):
             shutil.copy2(deb, apt_cache / deb.name)
-    log("Dependencies installed ✅")
+    ok("Dependencies installed")

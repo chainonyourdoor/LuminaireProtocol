@@ -21,9 +21,11 @@ from typing import Callable, Iterator, Sequence, TypeVar
 
 T = TypeVar("T")
 
-COLOR_RED = "\033[0;31m"
+COLOR_RED = "\033[1;31m"
+COLOR_GREEN = "\033[0;32m"
 COLOR_YELLOW = "\033[0;33m"
 COLOR_CYAN = "\033[0;36m"
+COLOR_DIM = "\033[2m"
 COLOR_RESET = "\033[0m"
 
 _GROUP_DEPTH = 0
@@ -42,21 +44,29 @@ def _escape_gha_data(msg: str) -> str:
 
 
 def log(msg: str) -> None:
-    print(f"{COLOR_CYAN}[LOG]{COLOR_RESET} {msg}", flush=True)
+    print(f"{COLOR_CYAN}▸{COLOR_RESET} {msg}", flush=True)
+
+
+def ok(msg: str) -> None:
+    print(f"{COLOR_GREEN}✓{COLOR_RESET} {msg}", flush=True)
+
+
+def skip(msg: str) -> None:
+    print(f"{COLOR_DIM}○ {msg}{COLOR_RESET}", flush=True)
 
 
 def warn(msg: str) -> None:
     if _in_github_actions():
         print(f"::warning::{_escape_gha_data(msg)}", flush=True)
     else:
-        print(f"{COLOR_YELLOW}[WARN]{COLOR_RESET} {msg}", flush=True)
+        print(f"{COLOR_YELLOW}⚠{COLOR_RESET} {msg}", flush=True)
 
 
 def fail(msg: str) -> None:
     if _in_github_actions():
         print(f"::error::{_escape_gha_data(msg)}", flush=True)
     else:
-        print(f"{COLOR_RED}[ERROR]{COLOR_RESET} {msg}", flush=True)
+        print(f"{COLOR_RED}✗{COLOR_RESET} {msg}", flush=True)
     raise LuminaireError(msg)
 
 

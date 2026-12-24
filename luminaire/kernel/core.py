@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import download_file, fail, group, log, run_split, warn
+from luminaire.proc import download_file, fail, group, log, ok, run_split, skip, warn
 
 OPENSSL3_ANCHOR = "#ifdef USE_PKCS11_ENGINE\nstatic const char *key_pass;\n#endif"
 OPENSSL3_DEFINE_BLOCK = (
@@ -44,7 +44,7 @@ def _dirty_flag(ctx: BuildContext) -> None:
             lines.append(line)
         stamp_bzl.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    log("Dirty flags cleaned ✅")
+    ok("dirty_flag: cleaned")
 
 
 def _parse_version_tuple(raw: str) -> tuple[int, ...]:
@@ -56,13 +56,12 @@ def _glibc_fix(ctx: BuildContext) -> None:
     out = run_split(["ldd", "--version"]).stdout.splitlines()
     ver_str = out[0].split()[-1] if out else ""
     if _parse_version_tuple(ver_str) < (2, 38):
-        log("GLIBC < 2.38 detected, fix not needed ✅")
+        skip("glibc: < 2.38, not needed")
         return
 
-    log("Applying GLIBC >= 2.38 fix...")
     makefile = ctx.kernel_src / "tools" / "bpf" / "resolve_btfids" / "Makefile"
     if not makefile.is_file():
-        warn("GLIBC fix: resolve_btfids/Makefile not found — skipping")
+        warn("glibc: resolve_btfids/Makefile not found — skipping")
         return
 
     content = makefile.read_text(encoding="utf-8", errors="replace")
@@ -70,13 +69,13 @@ def _glibc_fix(ctx: BuildContext) -> None:
     new = '$(Q)$(MAKE) -C $(SUBCMD_SRC) EXTRA_CFLAGS="$(CFLAGS)" OUTPUT=$(abspath $(dir $@))/ $(abspath $@)'
     if old in content:
         makefile.write_text(content.replace(old, new), encoding="utf-8")
-        log("GLIBC fix applied ✅")
+        ok("glibc: patched resolve_btfids/Makefile")
     elif 'EXTRA_CFLAGS="$(CFLAGS)"' in content:
-        log("GLIBC fix already applied, skipping ✅")
+        skip("glibc: already patched")
     elif "HOST_OVERRIDES" in content and "EXTRA_CFLAGS=" in content:
-        log("GLIBC fix not needed — upstream Makefile already passes EXTRA_CFLAGS via HOST_OVERRIDES ✅")
+        skip("glibc: not needed (upstream already passes EXTRA_CFLAGS)")
     else:
-        warn("GLIBC fix: unrecognized resolve_btfids/Makefile structure — skipping")
+        warn("glibc: unrecognized resolve_btfids/Makefile structure — skipping")
 
 
 def _protected_exports(ctx: BuildContext) -> None:
@@ -103,7 +102,7 @@ def _protected_exports(ctx: BuildContext) -> None:
         updated = re.sub(r"protected_modules = \[.*\]", "protected_modules = []", text)
         modules_bzl.write_text(updated, encoding="utf-8")
 
-    log("Protected exports removed ✅")
+    ok("protected_exports: removed")
 
 
 def patch_mkcompile_h(path: Path, compiler_string: str) -> bool:
@@ -114,7 +113,7 @@ def patch_mkcompile_h(path: Path, compiler_string: str) -> bool:
         "head -n1 | sed 's/^/LLD /')"
     )
     if f'CC_VERSION="{compiler_string}"' in content and clean_ld in content:
-        log("compiler_string_patch: already patched — skipping")
+        skip("compiler_string: already patched")
         return False
 
     lines = content.split("\n")
@@ -163,7 +162,7 @@ def patch_mkcompile_h(path: Path, compiler_string: str) -> bool:
         fail("compiler_string_patch: partial match — aborting to prevent inconsistent compiler string")
 
     path.write_text("\n".join(out), encoding="utf-8")
-    log(f"mkcompile_h patched: CC='{compiler_string}', LD='LLD X.Y.Z' ✅")
+    ok(f"compiler_string: {compiler_string} (mkcompile_h)")
     return True
 
 
@@ -172,10 +171,9 @@ def _compiler_string(ctx: BuildContext) -> None:
         return
     mkcompile_h = ctx.kernel_src / "scripts" / "mkcompile_h"
     if not mkcompile_h.is_file():
-        warn("mkcompile_h not found, skipping compiler string patch")
+        warn("compiler_string: mkcompile_h not found — skipping")
         return
-    if patch_mkcompile_h(mkcompile_h, ctx.compiler_string):
-        log("Compiler string patched in mkcompile_h ✅")
+    patch_mkcompile_h(mkcompile_h, ctx.compiler_string)
 
 
 def patch_module_bypass(path: Path) -> None:
@@ -186,41 +184,40 @@ def patch_module_bypass(path: Path) -> None:
     for idx in range(anchor_idx + 1, len(lines)):
         stripped = lines[idx].strip()
         if stripped == "return 1;":
-            log("module_bypass: already patched — skipping")
+            skip("module_bypass: already patched")
             return
         if stripped == "return 0;":
             lines[idx] = lines[idx].replace("return 0;", "return 1;", 1)
             path.write_text("".join(lines), encoding="utf-8")
-            log(f"module_bypass: patched return value at {path.name}:{idx + 1} ✅")
+            ok(f"module_bypass: {path.name}:{idx + 1}")
             return
     fail(f"module_bypass: 'return 0;' not found after 'bad_version:' in {path}")
 
 
 def _module_bypass(ctx: BuildContext) -> None:
     if os.environ.get("MODULE_BYPASS_ENABLED", "true").lower() != "true":
-        log("Module version bypass disabled (MODULE_BYPASS_ENABLED=false) — skipping")
+        skip("module_bypass: disabled via MODULE_BYPASS_ENABLED=false")
         return
     for rel in ("kernel/module/version.c", "kernel/module.c"):
         candidate = ctx.kernel_src / rel
         if candidate.is_file():
             patch_module_bypass(candidate)
-            log("Module version bypass applied ✅")
             return
-    warn("Module version bypass: neither kernel/module/version.c nor kernel/module.c found — skipping")
+    warn("module_bypass: neither kernel/module/version.c nor kernel/module.c found — skipping")
 
 
 def patch_openssl3_compat(path: Path) -> bool:
     content = path.read_text(encoding="utf-8", errors="replace")
     if re.search(r"^\s*#\s*define\s+USE_PKCS11_ENGINE\b", content, re.M):
-        log("openssl3_compat: USE_PKCS11_ENGINE already defined — skipping")
+        skip("openssl3_compat: USE_PKCS11_ENGINE already defined")
         return False
     if OPENSSL3_ANCHOR not in content:
         if "USE_PKCS11_ENGINE" not in content:
-            log("openssl3_compat: USE_PKCS11_ENGINE not used in extract-cert.c — not needed")
+            skip("openssl3_compat: USE_PKCS11_ENGINE not used")
             return False
         fail("openssl3_compat: anchor not found in extract-cert.c — upstream may have changed this file")
     path.write_text(content.replace(OPENSSL3_ANCHOR, OPENSSL3_DEFINE_BLOCK + OPENSSL3_ANCHOR, 1), encoding="utf-8")
-    log("extract-cert.c patched: USE_PKCS11_ENGINE now defined ✅")
+    ok("openssl3_compat: patched extract-cert.c")
     return True
 
 
@@ -229,10 +226,9 @@ def _openssl3_compat(ctx: BuildContext) -> None:
         return
     extract_cert = ctx.kernel_src / "certs" / "extract-cert.c"
     if not extract_cert.is_file():
-        warn("extract-cert.c not found, skipping OpenSSL 3 compat patch")
+        warn("openssl3_compat: extract-cert.c not found — skipping")
         return
-    if patch_openssl3_compat(extract_cert):
-        log("OpenSSL 3 compat patched in extract-cert.c ✅")
+    patch_openssl3_compat(extract_cert)
 
 
 def _stock_config(ctx: BuildContext) -> None:
@@ -295,7 +291,7 @@ def _stock_config(ctx: BuildContext) -> None:
             fail("Stock config: kernel/Makefile patch did not apply")
 
         line_count = len(extracted.splitlines())
-        log(f"Stock config spoof applied ✅ ({line_count} lines, {used_ref.removeprefix('refs/heads/')}, {cfg_version}, image {img_sha})")
+        ok(f"stock_config: {line_count} lines ({used_ref.removeprefix('refs/heads/')}, {cfg_version}, {img_sha})")
 
 
 CORE_HANDLERS = {
@@ -310,7 +306,7 @@ CORE_HANDLERS = {
 
 
 def run_core(ctx: BuildContext) -> None:
-    with group("🔧 Core"):
+    with group("Core"):
         for feature in ctx.features.tokens("core"):
             if ctx.features.device_disables("core", feature):
                 log(f"Core feature '{feature}' is disabled for this device — skipping")

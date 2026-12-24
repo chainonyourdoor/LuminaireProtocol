@@ -9,12 +9,11 @@ from pathlib import Path
 from luminaire.context import BuildContext
 from luminaire.kernel.runner import extract_patch_version
 from luminaire.patch import apply_patch, resolve_versioned_patch
-from luminaire.proc import log
+from luminaire.proc import ok
 
 
 def apply(ctx: BuildContext, feature_dir: Path) -> None:
     patch = resolve_versioned_patch(feature_dir / "patches", ctx.kernel_version, "le9uo-v*.patch")
-    log("🛡️ Applying le9uo working set protection patch...")
     apply_patch("le9uo", patch, ctx.kernel_src, fuzz=0)
 
     mm_kconfig = ctx.kernel_src / "mm" / "Kconfig"
@@ -36,9 +35,8 @@ def apply(ctx: BuildContext, feature_dir: Path) -> None:
             "CONFIG_CLEAN_MIN_RATIO=5",
         ])
         ctx.defconfig_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        log("le9uo: defconfig forced (protection active from first boot, anon/clean min ratio 5%) ✅")
+        ok("le9uo: active from boot (anon/clean min ratio 5%)")
     else:
-        log("le9uo: patch preset kept (dormant until vm.workingset_protection=1) ✅")
+        ok("le9uo: patch preset kept (dormant until vm.workingset_protection=1)")
 
     ctx.patch_versions["le9uo"] = extract_patch_version(patch, "le9uo")
-    log("le9uo Working Set Protection integrated ✅")

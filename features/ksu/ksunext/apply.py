@@ -9,13 +9,13 @@ from pathlib import Path
 from luminaire.context import BuildContext
 from luminaire.ksu.runner import ksu_integrate, ksu_publish_version, ksu_resolve_tag
 from luminaire.patch import gki_defconfig_enable
-from luminaire.proc import fail, log, run_split
+from luminaire.proc import fail, ok, run_split, skip
 
 
 def _patch_branding(kbuild: Path) -> None:
     content = kbuild.read_text(encoding="utf-8", errors="replace")
     if "KSU_GIT_TAG) Luminaire" in content:
-        log("Branding already applied, skipping.")
+        skip("Branding: already applied")
         return
     replacements = (
         ("$(eval KSU_VERSION_TAG=$(KSU_GIT_TAG))", "$(eval KSU_VERSION_TAG=$(KSU_GIT_TAG) Luminaire)", "VERSION_TAG"),
@@ -29,7 +29,7 @@ def _patch_branding(kbuild: Path) -> None:
     for old, new, _ in replacements:
         content = content.replace(old, new)
     kbuild.write_text(content, encoding="utf-8")
-    log("Branding applied ✅")
+    ok("Branding applied")
 
 
 def apply(ctx: BuildContext, _feature_dir: Path) -> None:
@@ -38,7 +38,6 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
     if (ksu_dir / ".git" / "shallow").is_file():
         run_split(["git", "-C", str(ksu_dir), "fetch", "--unshallow"])
 
-    log("Applying Luminaire branding...")
     _patch_branding(ksu_dir / "kernel" / "Kbuild")
 
     base_commit = "HEAD"
@@ -51,4 +50,4 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
     ksu_resolve_tag(ctx, "v0.0.1", base_commit)
     ksu_publish_version(ctx)
     gki_defconfig_enable(ctx, "CONFIG_KSU")
-    log("KernelSU-Next ready ✅")
+    ok("KernelSU-Next ready")

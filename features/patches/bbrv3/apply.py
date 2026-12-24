@@ -9,7 +9,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import apply_patch, apply_remote_patch, gki_defconfig_enable
-from luminaire.proc import fail, http_fetch_text, log, run_split, warn
+from luminaire.proc import fail, http_fetch_text, log, ok, run_split, skip, warn
 
 BBRV3_PATCHES_BASE = "https://github.com/WildKernels/kernel_patches/raw/main/common/bbrv3"
 
@@ -46,14 +46,14 @@ late_initcall(luminaire_bbr3_enforce_init);
 def _inject_enforcer(tcp_cong_c: Path, algorithm: str, kconfig: str) -> None:
     content = tcp_cong_c.read_text(encoding="utf-8", errors="replace")
     if "luminaire_bbr3_enforce_init" in content:
-        log("bbrv3 enforcer: already patched — skipping")
+        skip("BBRv3 enforcer: already injected")
         return
     anchor = "late_initcall(tcp_congestion_default);"
     if anchor not in content:
         fail(f"bbrv3 enforcer: anchor '{anchor}' not found in {tcp_cong_c}")
     block = BBRV3_ENFORCER_TEMPLATE.format(algorithm=algorithm, kconfig=kconfig)
     tcp_cong_c.write_text(content.replace(anchor, anchor + "\n" + block, 1), encoding="utf-8")
-    log("bbrv3 enforcer: injected ✅")
+    ok("BBRv3: default-congestion enforcer injected")
 
 
 def _apply_tolerant_510_sysctl(ctx: BuildContext) -> None:
@@ -91,7 +91,6 @@ def apply(ctx: BuildContext, feature_dir: Path) -> None:
             local_patch = lts_patch
 
     if local_patch.is_file():
-        log(f"🚀 Applying BBRv3 patch (local {local_patch.stem})...")
         apply_patch("BBRv3", local_patch, ctx.kernel_src, fuzz=0)
     else:
         patch_name = f"0001-net-tcp-backport-BBRv3-to-{ctx.android_version}-{ctx.kernel_version}.patch"
@@ -105,14 +104,13 @@ def apply(ctx: BuildContext, feature_dir: Path) -> None:
                 sysctl_src.write_text(updated, encoding="utf-8")
                 detached = True
 
-        log(f"🚀 Applying BBRv3 patch ({patch_name})...")
         apply_remote_patch("BBRv3", f"{BBRV3_PATCHES_BASE}/{patch_name}", ctx.kernel_src)
 
         if detached and sysctl_src.is_file():
             text = sysctl_src.read_text(encoding="utf-8", errors="replace")
             updated = re.sub(r"^/\* obsolete \*/$", f"{decl}\n\n/* obsolete */", text, count=1, flags=re.M)
             sysctl_src.write_text(updated, encoding="utf-8")
-            log("BBRv3: tcp_min_rcvbuf declaration restored ✅")
+            ok("BBRv3: tcp_min_rcvbuf declaration restored")
 
     ipv4_kconfig = ctx.kernel_src / "net" / "ipv4" / "Kconfig"
     has_bbr3_symbol = ipv4_kconfig.is_file() and bool(
@@ -138,4 +136,3 @@ def apply(ctx: BuildContext, feature_dir: Path) -> None:
         _apply_tolerant_510_sysctl(ctx)
 
     _inject_enforcer(ctx.kernel_src / "net" / "ipv4" / "tcp_cong.c", algorithm, kconfig)
-    log("BBRv3 patch applied, default-congestion enforcer injected ✅")

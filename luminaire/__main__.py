@@ -32,7 +32,9 @@ from luminaire.proc import (
     group,
     log,
     mark_stage_ok,
+    ok,
     run_split,
+    skip,
 )
 from luminaire.release.anykernel import package_anykernel, prepare_ak3_cache
 from luminaire.release.telegram import run_post, stage_post
@@ -72,7 +74,7 @@ def _stage_setup(ctx: BuildContext) -> None:
             f"Kernel version {ctx.kernel_version} is not yet supported — "
             f"missing {ctx.ksu_manifest_path} (no KSU/patches implemented for this version)"
         )
-    with group("📦 Toolchain & Dependencies"):
+    with group("Toolchain & Dependencies"):
         start_apt_install(ctx)
         setup_ccache(ctx)
         setup_clang(ctx)
@@ -83,10 +85,9 @@ def _stage_setup(ctx: BuildContext) -> None:
 
 
 def _stage_source(ctx: BuildContext) -> None:
-    with group("📥 Kernel Source"):
+    with group("Kernel Source"):
         download_kernel_source(ctx, prepare_only=False)
-        log("Kernel source ready ✅")
-    with group("🔖 Branding"):
+    with group("Branding"):
         apply_branding(ctx)
     mark_stage_ok("CHECKPOINT_PRE_VARIANT_OK")
     ctx.save_state()
@@ -120,26 +121,29 @@ def _stage_verify(ctx: BuildContext) -> None:
 
 def _stage_package(ctx: BuildContext) -> None:
     if ctx.run_mode.upper() == "WARM RUN":
-        log("Warm Run: skipping AnyKernel3 packaging")
+        skip("Warm Run: skipping AnyKernel3 packaging")
         return
-    with group("📦 AnyKernel3"):
+    with group("AnyKernel3"):
         package_anykernel(ctx)
-    with group("📤 Stage Post"):
+    with group("Stage Post"):
         stage_post(ctx)
     ctx.save_state()
 
 
 def _stage_summary(ctx: BuildContext, status: str) -> None:
-    icon = "✅" if status == "success" else ("⚠️" if status == "cancelled" else "❌")
     if ctx.build_system != "KLEAF":
         ccache_bin = ctx.home / "ccache-bin" / "ccache"
         if ccache_bin.is_file():
-            with group("⚡ ccache Stats"):
+            with group("ccache Stats"):
                 proc = run_split([str(ccache_bin), "--show-stats"])
                 if proc.stdout:
                     print(proc.stdout.rstrip(), flush=True)
 
-    log(f"{icon} {ctx.run_mode} ({status}) | {ctx.variant_summary()} | {_format_duration(ctx.build_seconds)}")
+    summary_line = f"{ctx.run_mode} ({status}) | {ctx.variant_summary()} | {_format_duration(ctx.build_seconds)}"
+    if status == "success":
+        ok(summary_line)
+    else:
+        log(summary_line)
 
 
 def cmd_matrix(_args: argparse.Namespace) -> None:
@@ -188,7 +192,7 @@ def cmd_matrix(_args: argparse.Namespace) -> None:
     )
     github_summary(
         "\n".join([
-            "### ✨ Luminaire Build Matrix",
+            "### Luminaire Build Matrix",
             "",
             "| Field | Value |",
             "| :--- | :--- |",
@@ -200,7 +204,7 @@ def cmd_matrix(_args: argparse.Namespace) -> None:
             f"| **Addons** | {', '.join(f'`{a}`' for a in selected_addons) or '—'} |",
         ])
     )
-    log(f"Matrix: {len(include)} variant(s) | Device: {device_label} | Branch: {resolved_branch} | Addons: {','.join(selected_addons) or 'none'} ✅")
+    ok(f"Matrix: {len(include)} variant(s) | Device: {device_label} | Branch: {resolved_branch} | Addons: {','.join(selected_addons) or 'none'}")
 
 
 def cmd_prepare(_args: argparse.Namespace) -> None:
@@ -210,7 +214,7 @@ def cmd_prepare(_args: argparse.Namespace) -> None:
         f"{ctx.build_system} ({ctx.clang_variant}) | CPU: {os.cpu_count() or 1} | RAM: {_ram_total()}"
     )
 
-    with group("📦 Setup"):
+    with group("Setup"):
         start_apt_install(ctx)
         setup_ccache(ctx)
         setup_clang(ctx)
@@ -218,15 +222,14 @@ def cmd_prepare(_args: argparse.Namespace) -> None:
     ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
 
-    with group("📥 Pre-warm Caches"):
+    with group("Pre-warm Caches"):
         download_kernel_source(ctx, prepare_only=True)
         prepare_ak3_cache(ctx)
-        log("Caches pre-warmed ✅")
 
-    with group("🏁 Finalize"):
+    with group("Finalize"):
         wait_for_apt(ctx)
 
-    log(f"Environment ready ✅ ({ctx.android_version}-{ctx.kernel_version})")
+    ok(f"Environment ready ({ctx.android_version}-{ctx.kernel_version})")
 
 
 def cmd_step(args: argparse.Namespace) -> None:
@@ -262,9 +265,9 @@ def cmd_build(_args: argparse.Namespace) -> None:
     _stage_source(ctx)
     _stage_ksu(ctx)
     _stage_patch(ctx)
-    with group(f"🏗️ Compile Kernel ({ctx.build_system})"):
+    with group(f"Compile Kernel ({ctx.build_system})"):
         _stage_compile(ctx)
-    with group("✅ Verify"):
+    with group("Verify"):
         _stage_verify(ctx)
     _stage_package(ctx)
     _stage_summary(ctx, "success")

@@ -12,7 +12,7 @@ from luminaire.context import BuildContext
 from luminaire.ksu.mirrors import mirror_branch_commit_count
 from luminaire.ksu.runner import ksu_apply_pinned_commit, ksu_integrate, ksu_publish_version, ksu_resolve_tag
 from luminaire.patch import gki_defconfig_enable
-from luminaire.proc import fail, http_fetch_text, log, run, warn
+from luminaire.proc import fail, http_fetch_text, ok, run, skip, warn
 
 SETUP_SCRIPT_URL = "https://raw.githubusercontent.com/midori01/gki_ksu_workflow/main/.github/scripts/setup_ksu.sh"
 VERSION_BASE = 30999
@@ -47,11 +47,11 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
         fail(f"MidoriSU: setup_ksu.sh timed out after {timeout}s!")
     if proc.returncode != 0:
         fail("MidoriSU: setup_ksu.sh failed!")
-    log("MidoriSU: manager and version set up ✅")
+    ok("MidoriSU: manager and version configured")
 
     ksu_apply_pinned_commit(ctx, "midorisu_kow", 2, "MidoriSU extras (temp fix)")
     ksu_apply_pinned_commit(ctx, "midorisu_kow", 1, "MidoriSU extras")
-    log("Branding skipped (MidoriSU ships its own manager identity) ✅")
+    skip("Branding: MidoriSU ships its own manager identity")
     ksu_publish_version(ctx)
     gki_defconfig_enable(ctx, "CONFIG_KSU")
-    log("MidoriSU ready ✅")
+    ok("MidoriSU ready")

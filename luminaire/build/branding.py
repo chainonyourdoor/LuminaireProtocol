@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, log, warn
+from luminaire.proc import fail, log, ok, warn
 
 
 def _extract_sublevel(makefile: Path) -> str:
@@ -51,7 +51,7 @@ def _ensure_scmversion_support(setlocalversion: Path) -> None:
     if anchor not in content:
         fail("setlocalversion: .scmversion support patch did not apply!")
     setlocalversion.write_text(content.replace(anchor, injection, 1), encoding="utf-8")
-    log("setlocalversion: .scmversion support restored ✅")
+    ok("setlocalversion: .scmversion support restored")
 
 
 def _set_defconfig_localversion(defconfig: Path, value: str) -> None:
@@ -117,14 +117,14 @@ def apply_branding(ctx: BuildContext) -> None:
     if ctx.build_system != "KLEAF":
         if ctx.localversion_override:
             _set_defconfig_localversion(ctx.defconfig_path, "")
-        log(f"Branding: {user_disp}@{host_disp} | {lv_disp} ✅")
+        ok(f"Branding: {user_disp}@{host_disp} | {lv_disp}")
         return
 
     (ctx.kernel_src / ".scmversion").touch()
 
     if ctx.localversion_override and ctx.defconfig_path.is_file():
         _set_defconfig_localversion(ctx.defconfig_path, ctx.localversion_override)
-        log(f"Kleaf CONFIG_LOCALVERSION patched ({ctx.localversion_override}) — android+kmi supplied by Kleaf's own stamping ✅")
+        ok(f"Kleaf CONFIG_LOCALVERSION patched ({ctx.localversion_override})")
 
     mkcompile_h = ctx.kernel_src / "scripts" / "mkcompile_h"
     if mkcompile_h.is_file():
@@ -134,7 +134,7 @@ def apply_branding(ctx: BuildContext) -> None:
         if ctx.build_host:
             content = re.sub(r"(LINUX_COMPILE_HOST=).*", rf'\1"{ctx.build_host}"', content)
         mkcompile_h.write_text(content, encoding="utf-8")
-        log("mkcompile_h patched ✅")
+        ok("mkcompile_h patched")
         for idx, line in enumerate(content.splitlines(), 1):
             if "LINUX_COMPILE_BY" in line or "LINUX_COMPILE_HOST" in line:
                 log(f"  {idx}:{line}")
@@ -147,7 +147,7 @@ def apply_branding(ctx: BuildContext) -> None:
         stamp_text = stamp_bzl.read_text(encoding="utf-8", errors="replace")
         stamp_text = stamp_text.replace("export SOURCE_DATE_EPOCH=0", f"export SOURCE_DATE_EPOCH={build_epoch}")
         stamp_bzl.write_text(stamp_text, encoding="utf-8")
-        log("stamp.bzl SOURCE_DATE_EPOCH patched ✅")
+        ok("stamp.bzl SOURCE_DATE_EPOCH patched")
     else:
         warn(f"stamp.bzl not found at: {stamp_bzl}")
 
@@ -158,4 +158,4 @@ def apply_branding(ctx: BuildContext) -> None:
         kleaf_args.append(f"--action_env=KBUILD_BUILD_HOST={ctx.build_host}")
     ctx.branding_kleaf_args = kleaf_args
 
-    log(f"Branding: {user_disp}@{host_disp} | {lv_disp} ✅")
+    ok(f"Branding: {user_disp}@{host_disp} | {lv_disp}")

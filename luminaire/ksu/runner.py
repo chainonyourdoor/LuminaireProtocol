@@ -17,7 +17,7 @@ from pathlib import Path
 from luminaire.context import BuildContext, format_ksu_version
 from luminaire.ksu.mirrors import mirror_clone, mirror_commit_patch
 from luminaire.patch import apply_patch
-from luminaire.proc import fail, github_env, group, log, mark_stage_ok, run_split, warn
+from luminaire.proc import fail, github_env, group, log, mark_stage_ok, ok, run_split, warn
 from luminaire.registry import load_feature_module
 
 KBUILD_VERSION_LABELS = {
@@ -39,7 +39,7 @@ def verify_pinned_ref(label: str, repo_dir: Path, expected: str) -> None:
             f"{label}: pinned ref {expected} did not check out (HEAD is {actual or 'unknown'}) — "
             "pin is likely stale/unreachable upstream, needs re-pin in the manifest"
         )
-    log(f"{label}: pin verified at {actual[:12]} ✅")
+    ok(f"{label}: pin verified ({actual[:12]})")
 
 
 def ksu_fall_back_to_pin(ctx: BuildContext, key: str, target_dir: Path) -> str:
@@ -114,7 +114,7 @@ def ksu_integrate(ctx: BuildContext, name: str, ref: str, key: str, ksu_dir: Pat
 
     ksu_wire(ctx, ksu_dir)
     verify_pinned_ref(name, ksu_dir, ref)
-    log(f"{name} integrated ✅")
+    ok(f"{name}: integrated")
 
 
 def ksu_uapi_version(ksu_dir: Path) -> str:
@@ -199,12 +199,12 @@ def run_variant(ctx: BuildContext) -> None:
     if mod is None or not hasattr(mod, "apply"):
         fail(f"Root solution '{ctx.kernel_variant}' has no apply() entrypoint in {feature_dir / 'apply.py'}")
 
-    with group(f"🍀 Root Solution ({ctx.kernel_variant})"):
+    with group(f"Root Solution ({ctx.kernel_variant})"):
         mod.apply(ctx, feature_dir)
     mark_stage_ok("CHECKPOINT_ROOT_OK")
 
     if ctx.susfs_active:
         from luminaire.ksu.susfs import apply_susfs
 
-        with group("🧬 SuSFS"):
+        with group("SuSFS"):
             apply_susfs(ctx)

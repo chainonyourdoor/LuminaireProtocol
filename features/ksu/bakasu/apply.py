@@ -9,7 +9,7 @@ from pathlib import Path
 from luminaire.context import BuildContext
 from luminaire.ksu.runner import ksu_integrate, ksu_publish_version, ksu_resolve_tag
 from luminaire.patch import gki_defconfig_enable
-from luminaire.proc import fail, log
+from luminaire.proc import fail, ok, skip
 
 KSUNEXT_COMPAT_FUNCS = """\
 // KSU-Next compat: GET_VERSION_TAG (IOCTL 99)
@@ -86,7 +86,7 @@ KSUNEXT_COMPAT_TABLE = """\
 def _patch_branding(kbuild: Path) -> None:
     content = kbuild.read_text(encoding="utf-8", errors="replace")
     if "KSU_VERSION_FULL := $(KSU_TAG_NAME) Luminaire" in content:
-        log("Branding already applied, skipping.")
+        skip("Branding: already applied")
         return
     old1 = "KSU_VERSION_FULL := $(subst %KSU_VERSION%,$(KSU_VERSION),$(KSU_VERSION_FULL))"
     new1 = old1 + "\nKSU_VERSION_FULL := $(KSU_TAG_NAME) Luminaire"
@@ -95,7 +95,7 @@ def _patch_branding(kbuild: Path) -> None:
     if old1 not in content or old2 not in content:
         fail("BakaSU branding: expected VERSION_FULL lines not found!")
     kbuild.write_text(content.replace(old1, new1).replace(old2, new2), encoding="utf-8")
-    log("Branding applied ✅")
+    ok("Branding applied")
 
 
 def _patch_multimanager(sign_path: Path, apk_path: Path) -> None:
@@ -139,13 +139,13 @@ def _patch_multimanager(sign_path: Path, apk_path: Path) -> None:
         if old_apk not in apk_content:
             fail("BakaSU multi-manager: target block not found in apk_sign.c!")
         apk_path.write_text(apk_content.replace(old_apk, new_apk), encoding="utf-8")
-    log("Multi-manager patched ✅")
+    ok("Multi-manager patched")
 
 
 def _patch_ksunext_compat(dispatch_path: Path) -> None:
     content = dispatch_path.read_text(encoding="utf-8", errors="replace")
     if "ksunext_compat" in content:
-        log("dispatch.c already patched, skipping.")
+        skip("dispatch.c: already patched")
         return
     old_funcs = "// 101. HOOK_TYPE - Get hook type"
     old_table = "    // downstream begin"
@@ -153,19 +153,16 @@ def _patch_ksunext_compat(dispatch_path: Path) -> None:
         fail("BakaSU KSU-Next compat: target anchors not found in dispatch.c!")
     content = content.replace(old_funcs, KSUNEXT_COMPAT_FUNCS).replace(old_table, KSUNEXT_COMPAT_TABLE)
     dispatch_path.write_text(content, encoding="utf-8")
-    log("KSU-Next compat patched ✅")
+    ok("KSU-Next compat patched")
 
 
 def apply(ctx: BuildContext, _feature_dir: Path) -> None:
     ksu_dir = ctx.kernel_src / "KernelSU"
     ksu_integrate(ctx, "BakaSU", os.environ.get("BAKASU_REF", ""), "bakasu", ksu_dir)
-    log("Applying Luminaire branding...")
     _patch_branding(ksu_dir / "kernel" / "Kbuild")
     ksu_resolve_tag(ctx, "v4.1.0")
     ksu_publish_version(ctx)
-    log("Patching multi-manager support...")
     _patch_multimanager(ksu_dir / "kernel" / "manager" / "manager_sign.h", ksu_dir / "kernel" / "manager" / "apk_sign.c")
-    log("Patching KSU-Next manager compat...")
     _patch_ksunext_compat(ksu_dir / "kernel" / "supercall" / "dispatch.c")
     gki_defconfig_enable(ctx, "CONFIG_KSU")
-    log("BakaSU ready ✅")
+    ok("BakaSU ready")

@@ -16,7 +16,7 @@ from luminaire.context import BuildContext
 from luminaire.ksu.mirrors import mirror_clone, mirror_clone_url, mirror_susfs_prefix
 from luminaire.ksu.runner import ksu_apply_pinned_commit, ksu_fall_back_to_pin
 from luminaire.patch import apply_patch, gki_defconfig_enable, patch_is_applied
-from luminaire.proc import fail, git_quiet, log, retry_rc, warn
+from luminaire.proc import fail, git_quiet, log, ok, retry_rc, skip, warn
 
 SUSFS_KSU_ENABLE_VARIANTS = {"KSU", "KOWSU"}
 SUSFS_DEINLINED_VARIANTS = {"MIDORISU"}
@@ -221,7 +221,7 @@ def deinline_patch(input_patch: Path, output_patch: Path) -> None:
 
     output_patch.parent.mkdir(parents=True, exist_ok=True)
     output_patch.write_text("\n".join(processed) + "\n", encoding="utf-8")
-    log(f"SuSFS de-inlined patch written ({len(processed)} file(s) kept) ✅")
+    ok(f"SuSFS de-inlined patch written ({len(processed)} file(s) kept)")
 
 
 def align_input_hook(ksu_dir: Path) -> None:
@@ -338,7 +338,7 @@ def apply_susfs(ctx: BuildContext) -> None:
         shutil.copy2(susfs_dir / "kernel_patches" / "fs" / "susfs.c", ctx.kernel_src / "fs" / "susfs.c")
         shutil.copy2(susfs_dir / "kernel_patches" / "include" / "linux" / "susfs.h", ctx.kernel_src / "include" / "linux" / "susfs.h")
         shutil.copy2(susfs_dir / "kernel_patches" / "include" / "linux" / "susfs_def.h", ctx.kernel_src / "include" / "linux" / "susfs_def.h")
-        log("SuSFS source files copied ✅")
+        ok("SuSFS source files copied")
 
         log("Applying SuSFS kernel patch...")
         kernel_patch = susfs_dir / "kernel_patches" / f"50_add_susfs_in_gki-{ctx.android_version}-{ctx.kernel_version}.patch"
@@ -349,7 +349,7 @@ def apply_susfs(ctx: BuildContext) -> None:
             kernel_patch = deinlined_patch
 
         if patch_is_applied(kernel_patch, ctx.kernel_src, ("--fuzz=3",)):
-            log("SuSFS kernel patch already applied, skipping.")
+            skip("SuSFS kernel patch already applied")
         else:
             blk_removed = _remove_blk_include_if_needed(ctx, kernel_patch)
             apply_patch("SuSFS kernel", kernel_patch, ctx.kernel_src, fuzz=3)
@@ -365,10 +365,8 @@ def apply_susfs(ctx: BuildContext) -> None:
             apply_patch(f"SuSFS 10_enable ({ctx.kernel_variant})", ksu_patch, ksu_dir, fuzz=3)
             _after_ksu_enable_quirks(ctx, ksu_dir)
 
-        log("Aligning KernelSU input hook with SuSFS inline hooks...")
         align_input_hook(ksu_dir)
         align_fuse_dirent_hook(ctx.kernel_src, ksu_dir)
-        log("Input hook aligned ✅")
     finally:
         shutil.rmtree(susfs_dir, ignore_errors=True)
 
@@ -376,7 +374,7 @@ def apply_susfs(ctx: BuildContext) -> None:
     kc_text = ksu_kconfig.read_text(encoding="utf-8", errors="replace") if ksu_kconfig.is_file() else ""
     if not re.search(r"^config KSU_SUSFS$", kc_text, re.M):
         fail(f"SuSFS: KSU_SUSFS Kconfig symbol missing in {ctx.kernel_variant}!")
-    log("KSU_SUSFS Kconfig declaration verified ✅")
+    ok("KSU_SUSFS Kconfig declaration verified")
 
     log("Enabling SuSFS configs...")
     gki_defconfig_enable(
@@ -401,9 +399,8 @@ def apply_susfs(ctx: BuildContext) -> None:
     if ctx.kernel_variant == "FINASU":
         if re.search(r"^config KSU_HOOK_SUSFS_INLINE$", kc_text, re.M):
             gki_defconfig_enable(ctx, "CONFIG_KSU_HOOK_SUSFS_INLINE")
-            log("FinaSU hook backend: SuSFS inline ✅")
+            ok("FinaSU hook backend: SuSFS inline")
         else:
             warn("SuSFS: FinaSU has no inline hook backend — staying on tracepoint")
 
-    log("SuSFS configs enabled ✅")
-    log("SuSFS integrated ✅")
+    ok("SuSFS integrated")

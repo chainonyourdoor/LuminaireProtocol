@@ -7,14 +7,14 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import apply_remote_patch, gki_defconfig_enable
-from luminaire.proc import fail, github_api_json, log, warn
+from luminaire.proc import fail, github_api_json, log, ok, warn
 
 RKPVB_PATCH_URL = "https://raw.githubusercontent.com/midori01/gki_ksu_workflow/main/.github/patches/rkpvb.patch"
 RKPSCOPE_REPO = "midori01/RkpScope"
 
 
 def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
-    log("🛡️ Integrating RKP Boot State Green (rkpvb)...")
+    log("Integrating RKP Boot State Green (rkpvb)...")
     apply_remote_patch("RKPVB", RKPVB_PATCH_URL, ctx.kernel_src, fuzz=0)
 
     misc_dir = ctx.kernel_src / "drivers" / "misc"
@@ -41,13 +41,13 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
         fail("RKPVB integration incomplete!")
 
     gki_defconfig_enable(ctx, "CONFIG_RKPVB")
+    tag = ""
     try:
         rel = github_api_json(f"https://api.github.com/repos/{RKPSCOPE_REPO}/releases/latest")
         tag = str(rel.get("tag_name", "")).strip()
         if tag:
             ctx.addon_versions["rkpvb"] = tag
-            log(f"RkpScope latest release: {tag}")
     except Exception:
         warn("RKPVB: couldn't fetch RkpScope latest release tag — falling back to Enable badge")
-    log("RKPVB driver integrated ✅")
+    ok(f"RKPVB: integrated{f' (RkpScope {tag})' if tag else ''}")
     return True

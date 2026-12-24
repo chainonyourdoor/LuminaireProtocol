@@ -12,7 +12,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import apply_patch, gki_defconfig_enable, resolve_versioned_patch, scan_patch_rejects
-from luminaire.proc import fail, group, log, warn
+from luminaire.proc import fail, group, log, skip, warn
 from luminaire.registry import load_feature_module
 
 
@@ -26,7 +26,6 @@ def _run_declarative_patch(ctx: BuildContext, feature: str, meta: dict, feature_
     pattern = meta.get("patch_pattern", "*.patch")
     patch = resolve_versioned_patch(feature_dir / "patches", ctx.kernel_version, pattern)
     fuzz = meta.get("fuzz")
-    log(f"Applying {label} ({patch.name})...")
     apply_patch(label, patch, ctx.kernel_src, fuzz=fuzz)
     configs = list(meta.get("defconfig", []))
     if configs:
@@ -34,18 +33,17 @@ def _run_declarative_patch(ctx: BuildContext, feature: str, meta: dict, feature_
     version_prefix = meta.get("version_prefix", "")
     if version_prefix:
         ctx.patch_versions[feature] = extract_patch_version(patch, version_prefix)
-    log(f"{label} integrated ✅")
 
 
 def run_patches(ctx: BuildContext) -> None:
-    with group("✨ Patches"):
+    with group("Patches"):
         for feature in ctx.features.tokens("patches"):
             if ctx.features.device_disables("patches", feature):
-                log(f"Skipping patch '{feature}' (disabled for {ctx.features.device_name})")
+                skip(f"{feature}: disabled for {ctx.features.device_name}")
                 ctx.skipped_patches.append(feature)
                 continue
             if not ctx.features.supports_version("patches", feature, ctx.kernel_version):
-                log(f"Skipping patch '{feature}' (not for kernel {ctx.kernel_version})")
+                skip(f"{feature}: not available for kernel {ctx.kernel_version}")
                 ctx.skipped_patches.append(feature)
                 continue
             feature_dir = ctx.features.feature_dir("patches", feature)
@@ -61,10 +59,10 @@ def run_patches(ctx: BuildContext) -> None:
 def _apply_device_patch(ctx: BuildContext, device: str, feature: str, meta: dict) -> None:
     patch_dir = ctx.root_dir / "devices" / device / "patches" / feature
     if meta.get("kleaf_only") and ctx.build_system != "KLEAF":
-        log(f"Device patch '{feature}' is Kleaf-only — skipping")
+        skip(f"{feature}: Kleaf-only")
         return
     if feature == "banner" and ctx.build_system != "KLEAF":
-        log("Banner: linker string already cleaned by compiler_string core — skipping")
+        skip("banner: handled by compiler_string core")
         return
 
     patch_files = sorted(patch_dir.glob("*.patch"))
@@ -84,12 +82,12 @@ def run_device(ctx: BuildContext) -> None:
     device = ctx.features.device_name
     if not device:
         return
-    with group(f"📱 Device ({device})"):
+    with group(f"Device ({device})"):
         os.environ["DEVICE_NAME"] = device
         for feature, meta in ctx.features.device_patches().items():
             versions = meta.get("versions", [])
             if ctx.kernel_version not in versions:
-                log(f"Skipping device patch '{feature}' (not for kernel {ctx.kernel_version})")
+                skip(f"{feature}: not available for kernel {ctx.kernel_version}")
                 ctx.skipped_patches.append(feature)
                 continue
             _apply_device_patch(ctx, device, feature, meta)
@@ -103,16 +101,16 @@ def run_addons(ctx: BuildContext) -> None:
     ordered = ctx.features.tokens("addons")
     requested_set = set(ctx.addons_requested)
 
-    with group("⚡ Addons"):
+    with group("Addons"):
         for addon in ordered:
             if addon not in requested_set:
                 continue
             if ctx.features.device_disables("addons", addon):
-                log(f"Skipping addon '{addon}' (disabled for {ctx.features.device_name})")
+                skip(f"{addon}: disabled for {ctx.features.device_name}")
                 ctx.skipped_addons.append(addon)
                 continue
             if not ctx.features.supports_version("addons", addon, ctx.kernel_version):
-                log(f"Skipping addon '{addon}' (not for kernel {ctx.kernel_version})")
+                skip(f"{addon}: not available for kernel {ctx.kernel_version}")
                 ctx.skipped_addons.append(addon)
                 continue
             feature_dir = ctx.features.feature_dir("addons", addon)

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from luminaire.context import BuildContext, variant_display_name
-from luminaire.proc import fail, github_summary, log, run_split, warn
+from luminaire.proc import fail, github_summary, log, ok, run_split, warn
 from luminaire.registry import KERNEL_SOURCE_OWNER, Features, kernel_source_repo
 
 RICH_LIMIT = 32768
@@ -133,7 +133,7 @@ def stage_post(ctx: BuildContext) -> None:
     with zipfile.ZipFile(staged_zip, "a", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(META_NAME, json.dumps(meta, indent=2) + "\n")
 
-    log(f"Post stage ready: {ctx.zip_name} ({ctx.variant_key}) ✅")
+    ok(f"Post stage ready: {ctx.zip_name} ({ctx.variant_key})")
 
 
 def variant_sort_key(key: str) -> int:
@@ -451,7 +451,7 @@ def build_post_payload(
     for i, meta in enumerate(metas, 1):
         specs.append(f"zip_{i}=@{meta['zip_path']};filename={meta['zip_name']}")
 
-    log(f"post_card: {len(metas)} variant(s), banners={len(banners)}, {len(markdown)} chars (limit {RICH_LIMIT}) ✅")
+    ok(f"post_card: {len(metas)} variant(s), banners={len(banners)}, {len(markdown)} chars (limit {RICH_LIMIT})")
     return {"markdown": markdown, "media": media}, specs
 
 
@@ -596,7 +596,7 @@ def run_post(root_dir: Path) -> None:
         if thread_id:
             form_args.extend(["-F", f"message_thread_id={thread_id}"])
 
-        log(f"📨 Sending {label} ({run_mode}, {len(specs)} attachment(s))...")
+        log(f"Sending {label} ({run_mode}, {len(specs)} attachment(s))...")
         resp = _telegram_api_call(
             api_base,
             bot_token,
@@ -607,14 +607,14 @@ def run_post(root_dir: Path) -> None:
             max_retries=max_retries,
         )
         msg_id = resp.get("result", {}).get("message_id", "")
-        log(f"Sent ✅ {label} (message_id={msg_id})")
+        ok(f"Sent {label} (message_id={msg_id})")
         rows = "\n".join(
             f"| `{m.get('variant', '')}` | `{m.get('variant_version', '—')}` | `{m.get('zip_name', '')}` |"
             for m in metas
         )
         github_summary(
             "\n".join([
-                f"### 📨 Telegram Delivery — {label}",
+                f"### Telegram Delivery — {label}",
                 "",
                 f"- **Target**: `{delivery}` · **Message ID**: `{msg_id}` · **Attachments**: `{len(specs)}`",
                 "",
