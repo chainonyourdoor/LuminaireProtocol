@@ -17,7 +17,7 @@ from luminaire.build.branding import apply_branding
 from luminaire.build.compile import compile_kernel
 from luminaire.build.source import download_kernel_source
 from luminaire.build.verify import verify_build
-from luminaire.context import BuildContext, mode_emoji
+from luminaire.context import BuildContext
 from luminaire.kernel.core import run_core
 from luminaire.kernel.runner import run_addons, run_device, run_patches
 from luminaire.ksu.checkpoint import derive_checkpoint_components, run_checkpoint_engine, run_scout
@@ -131,28 +131,6 @@ def _stage_package(ctx: BuildContext) -> None:
 
 def _stage_summary(ctx: BuildContext, status: str) -> None:
     icon = "✅" if status == "success" else ("⚠️" if status == "cancelled" else "❌")
-    emoji = mode_emoji(ctx.run_mode)
-    linux_ver = f"{ctx.kernel_version}.{ctx.sublevel}" if ctx.sublevel else ctx.kernel_version
-    patches = ", ".join(ctx.applied_patches) or "—"
-    addons = ", ".join(ctx.applied_addons) or "—"
-    artifact = f"`{ctx.zip_name}`" if ctx.zip_name else "—"
-
-    summary_md = "\n".join([
-        f"### {icon} {ctx.variant_summary()} — {emoji} {ctx.run_mode}",
-        "",
-        "| Field | Value |",
-        "| :--- | :--- |",
-        f"| **Status** | `{status}` |",
-        f"| **Target Device** | `{ctx.features.device_data.get('name') or 'GKI'}` |",
-        f"| **Kernel** | `{linux_ver}{ctx.localversion}` (`{ctx.kernel_branch}`) |",
-        f"| **Toolchain** | `{ctx.compiler_string or ctx.build_system}` · LTO `{ctx.lto_mode}` |",
-        f"| **Compile Time** | `{_format_duration(ctx.build_seconds)}` |",
-        f"| **Patches** | {patches} |",
-        f"| **Addons** | {addons} |",
-        f"| **Artifact** | {artifact} |",
-    ])
-    github_summary(summary_md)
-
     if ctx.build_system != "KLEAF":
         ccache_bin = ctx.home / "ccache-bin" / "ccache"
         if ccache_bin.is_file():
