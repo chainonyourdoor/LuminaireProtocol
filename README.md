@@ -25,6 +25,7 @@
 
 - NoMount by maxsteeel
 - Droidspaces by ravindu644
+- RKP Boot State Green (RkpScope) by midori01
 - Re:Kernel by Sakion-Team, Re:Kernel-X by myflavor
 - NTSync by Elizabeth Figura (CodeWeavers), GKI backport by luigimak and fatalcoder524
 - MGLRU from the Linux kernel
