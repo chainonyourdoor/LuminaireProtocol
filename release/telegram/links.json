@@ -13,6 +13,7 @@
   },
   "addons": {
     "droidspaces": "https://t.me/DroidspacesCI",
-    "rekernel": "https://github.com/Sakion-Team/Re-Kernel"
+    "rekernel": "https://github.com/Sakion-Team/Re-Kernel",
+    "rkpvb": "https://github.com/midori01/RkpScope/releases/latest"
   }
 }

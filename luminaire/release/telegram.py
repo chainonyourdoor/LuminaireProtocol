@@ -309,21 +309,32 @@ def _addon_table(env: dict[str, str], features: Features, links: dict[str, Any],
         versions = [v for v in env.get("SUSFS_VERSIONS", "").split(",") if v]
         susfs_cell = " ".join(_chip(v, "primary") for v in versions) if versions else _chip("Enable", "success")
 
-    rows = [("SuSFS", susfs_cell), ("Mountless Engine", engine_cell)]
-    for token in features.toggle_addon_order():
+    def _toggle_row(token: str) -> tuple[str, str]:
         name = features.addon_display_name(token)
         if token in skipped_addons:
             status = _chip("N/A")
         elif token in addon_tokens:
             ver = _lookup_version(env.get("ADDON_VERSIONS", ""), token)
-            if not ver:
-                status = _chip("Enable", "success")
-            else:
-                url = links.get("addons", {}).get(token, "") if link_engine else ""
+            url = links.get("addons", {}).get(token, "") if link_engine else ""
+            if ver:
                 status = _link_chip(ver, url, style="primary") if url else _chip(ver, "primary")
+            elif url:
+                status = _link_chip("Enable", url, style="primary")
+            else:
+                status = _chip("Enable", "success")
         else:
             status = _chip("Disable", "danger")
-        rows.append((name, status))
+        return (name, status)
+
+    toggle_order = features.toggle_addon_order()
+    rows = [("SuSFS", susfs_cell)]
+    if "rkpvb" in toggle_order:
+        rows.append(_toggle_row("rkpvb"))
+    rows.append(("Mountless Engine", engine_cell))
+    for token in toggle_order:
+        if token == "rkpvb":
+            continue
+        rows.append(_toggle_row(token))
 
     body = "".join(f"<tr><td>{html_cell(k)}</td><td>{v}</td></tr>" for k, v in rows)
     return f"<table bordered>{body}</table>"

@@ -303,9 +303,9 @@ class VerifyAndTelegramTests(unittest.TestCase):
                 "kernel_source_repo": "LuminaireKernel-6.1",
                 "compiler_string": "Neutron Clang 20.0.0",
                 "lto_mode": "THIN",
-                "addons": "rekernel,droidspaces,ntsync,mglru",
+                "addons": "rekernel,droidspaces,ntsync,mglru,rkpvb",
                 "skipped_addons": "",
-                "addon_versions": "rekernel=v1.0 + RKX v2.0,droidspaces=v1.0",
+                "addon_versions": "rekernel=v1.0 + RKX v2.0,droidspaces=v1.0,rkpvb=v1.14.0",
                 "patch_versions": "bore=v7.0.1",
                 "applied_patches": "bore,bbrv3",
                 "skipped_patches": "",
@@ -323,6 +323,10 @@ class VerifyAndTelegramTests(unittest.TestCase):
             self.assertIn("````", payload["markdown"])
             self.assertIn("LuminaireKernel-6.1.195", payload["markdown"])
             self.assertIn("v2.4.0", payload["markdown"])
+            self.assertIn("https://github.com/midori01/RkpScope/releases/latest", payload["markdown"])
+            md = payload["markdown"]
+            self.assertLess(md.index("<td>SuSFS</td>"), md.index("<td>RKP Boot State Green</td>"))
+            self.assertLess(md.index("<td>RKP Boot State Green</td>"), md.index("<td>Mountless Engine</td>"))
             self.assertEqual(len(specs), 2)
 
 

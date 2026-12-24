@@ -14,7 +14,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import apply_patch, apply_remote_patch, gki_defconfig_enable, run_upstream_setup
-from luminaire.proc import fail, git, git_quiet, group, log, retry, retry_rc, warn
+from luminaire.proc import fail, git, git_quiet, github_api_json, group, log, retry, retry_rc, warn
 
 DROIDSPACES_REPO = "https://github.com/ravindu644/Droidspaces-OSS"
 DROIDSPACES_GUIDE = "Documentation/Kernel-Configuration.md"
@@ -71,6 +71,7 @@ REKERNEL_X_RENAMES = (
 
 NTSYNC_PATCHES_BASE = "https://github.com/WildKernels/kernel_patches/raw/main/common/ntsync"
 RKPVB_PATCH_URL = "https://raw.githubusercontent.com/midori01/gki_ksu_workflow/main/.github/patches/rkpvb.patch"
+RKPSCOPE_REPO = "midori01/RkpScope"
 
 MGLRU_MARKER = "luminaire: force MGLRU on"
 MGLRU_CAPS_ANCHOR = (
@@ -409,6 +410,14 @@ def _addon_rkpvb(ctx: BuildContext) -> bool:
         fail("RKPVB integration incomplete!")
 
     gki_defconfig_enable(ctx, "CONFIG_RKPVB")
+    try:
+        rel = github_api_json(f"https://api.github.com/repos/{RKPSCOPE_REPO}/releases/latest")
+        tag = str(rel.get("tag_name", "")).strip()
+        if tag:
+            ctx.addon_versions["rkpvb"] = tag
+            log(f"RkpScope latest release: {tag}")
+    except Exception:
+        warn("RKPVB: couldn't fetch RkpScope latest release tag — falling back to Enable badge")
     log("RKPVB driver integrated ✅")
     return True
 
