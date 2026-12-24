@@ -23,9 +23,9 @@
     "skip": []
   },
   "ksunext": {
-    "pin": "ca03c0f9b08dbf74694f3f5480bb39c9df3c43f2",
+    "pin": "404c1bbaf6af51b57ef3d03fe00a4aec7f1e2796",
     "skip": [],
-    "version": 33767
+    "version": 33768
   },
   "susfs_ksunext": {
     "pin": "11a98915f8273cc5f4e2e680b791db7886432551",
