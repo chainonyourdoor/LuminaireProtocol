@@ -317,5 +317,5 @@ def run_core(ctx: BuildContext) -> None:
                 continue
             handler = CORE_HANDLERS.get(feature)
             if handler is None:
-                fail(f"Core feature '{feature}' is listed in kernel/features.json but has no handler.")
+                fail(f"Core feature '{feature}' is listed in kernel/versions.json but has no handler.")
             handler(ctx)
