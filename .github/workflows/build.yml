@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       device:
-        description: "Device"
+        description: "Target Device"
         type: choice
         default: "GKI"
         options:

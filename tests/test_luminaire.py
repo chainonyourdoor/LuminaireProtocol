@@ -21,7 +21,7 @@ from luminaire.build.verify import _find_kleaf_config, verify_build
 from luminaire.context import BuildContext, format_ksu_version, parse_build_system
 from luminaire.kernel.core import patch_mkcompile_h, patch_module_bypass, patch_openssl3_compat
 from luminaire.ksu.checkpoint import _resolve_component, derive_checkpoint_components
-from luminaire.ksu.susfs import align_input_hook, deinline_patch
+from luminaire.ksu.susfs import align_fuse_dirent_hook, align_input_hook, deinline_patch
 from luminaire.ksu.runner import correct_version_display, finalize_version_display, ksu_wire
 from luminaire.patch import gki_defconfig_enable, resolve_versioned_patch, scan_patch_rejects
 from luminaire.proc import LuminaireError, github_summary, group
@@ -353,6 +353,22 @@ class PatchAndKsuTests(unittest.TestCase):
             result = out_patch.read_text(encoding="utf-8")
             self.assertNotIn("security/selinux/hooks.c", result)
             self.assertIn("susfs_handle_stat();", result)
+
+            ksrc = tmp / "ksrc"
+            (ksrc / "fs").mkdir(parents=True)
+            (ksrc / "fs" / "susfs.c").write_text("bool susfs_is_inode_sus_path(struct inode *inode) { return false; }\n", encoding="utf-8")
+            ph_dir = ksu_dir / "kernel" / "feature"
+            ph_dir.mkdir(parents=True)
+            ph_c = ph_dir / "path_hide.c"
+            decl = "extern bool susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino);\n"
+            ph_c.write_text(decl, encoding="utf-8")
+            align_fuse_dirent_hook(ksrc, ksu_dir)
+            self.assertIn("static inline bool susfs_is_fuse_dirent_sus_path", ph_c.read_text(encoding="utf-8"))
+
+            (ksrc / "fs" / "susfs.c").write_text("bool susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino) { return true; }\n", encoding="utf-8")
+            ph_c.write_text(decl, encoding="utf-8")
+            align_fuse_dirent_hook(ksrc, ksu_dir)
+            self.assertIn("extern bool susfs_is_fuse_dirent_sus_path", ph_c.read_text(encoding="utf-8"))
 
 
 class VerifyAndTelegramTests(unittest.TestCase):

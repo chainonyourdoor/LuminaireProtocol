@@ -278,6 +278,23 @@ def _restore_blk_include(ctx: BuildContext) -> None:
         fail("SuSFS: failed to restore blk.h include in namespace.c — internal.h anchor may have changed upstream!")
 
 
+def align_fuse_dirent_hook(kernel_src: Path, ksu_dir: Path) -> None:
+    path_hide = ksu_dir / "kernel" / "feature" / "path_hide.c"
+    if not path_hide.is_file():
+        return
+    text = path_hide.read_text(encoding="utf-8", errors="replace")
+    extern_decl = "extern bool susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino);"
+    if extern_decl not in text:
+        return
+    susfs_c = kernel_src / "fs" / "susfs.c"
+    if susfs_c.is_file() and re.search(r"\bsusfs_is_fuse_dirent_sus_path\s*\(", susfs_c.read_text(encoding="utf-8", errors="replace")):
+        log("SuSFS defines susfs_is_fuse_dirent_sus_path, keeping native call.")
+        return
+    stub = "static inline bool susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino) { return false; }"
+    path_hide.write_text(text.replace(extern_decl, stub, 1), encoding="utf-8")
+    warn("SuSFS lacks susfs_is_fuse_dirent_sus_path — stubbed fallback in path_hide.c")
+
+
 def _after_ksu_enable_quirks(ctx: BuildContext, ksu_dir: Path) -> None:
     if ctx.kernel_version == "6.6":
         kbuild = ksu_dir / "kernel" / "Kbuild"
@@ -350,6 +367,7 @@ def apply_susfs(ctx: BuildContext) -> None:
 
         log("Aligning KernelSU input hook with SuSFS inline hooks...")
         align_input_hook(ksu_dir)
+        align_fuse_dirent_hook(ctx.kernel_src, ksu_dir)
         log("Input hook aligned ✅")
     finally:
         shutil.rmtree(susfs_dir, ignore_errors=True)
