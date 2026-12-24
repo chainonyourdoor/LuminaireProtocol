@@ -27,20 +27,8 @@ VARIANT_DISPLAY_NAMES = {
     "VANILLA": "Vanilla",
 }
 
-MODE_EMOJIS = {
-    "Dry Run": "🧪",
-    "Warm Run": "🔥",
-    "Build": "🔬",
-    "Release": "🚀",
-}
-
-
 def variant_display_name(variant: str) -> str:
     return VARIANT_DISPLAY_NAMES.get(variant, variant)
-
-
-def mode_emoji(run_mode: str) -> str:
-    return MODE_EMOJIS.get(run_mode, "❓")
 
 
 def parse_build_system(raw: str) -> tuple[str, str]:

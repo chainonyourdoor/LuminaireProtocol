@@ -138,4 +138,4 @@ def apply_defconfig_kleaf(ctx: BuildContext) -> None:
     lines = [line for line in content.splitlines() if not line.startswith("CONFIG_LSM=")]
     lines.append(f'CONFIG_LSM="{current_lsm},baseband_guard"')
     ctx.defconfig_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    log("BBG: baseband_guard appended to CONFIG_LSM ✅")
+    ok("BBG: baseband_guard appended to CONFIG_LSM")
