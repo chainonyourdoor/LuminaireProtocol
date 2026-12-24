@@ -1,0 +1,21 @@
+{
+  "name": "POCO F7 (onyx)",
+  "soc": "SM8735",
+  "kernel": "6.6",
+  "patches": {
+    "icc_crc": {
+      "name": "ICC CRC",
+      "versions": ["6.6"]
+    },
+    "bypasscharging": {
+      "name": "Bypass Charging",
+      "versions": ["6.6"],
+      "hidden": true
+    },
+    "banner": {
+      "name": "Linker Banner",
+      "versions": ["6.6"],
+      "hidden": true
+    }
+  }
+}

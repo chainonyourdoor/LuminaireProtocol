@@ -1,66 +1,74 @@
 {
   "kowsu": {
-    "pin": "9c3618dbf10ffb533b9d6dc6b3f1daf8bce1141a",
-    "skip": []
+    "pin": "df4de3f2aaabdcbf87397c1e494996820ef22328",
+    "skip": [],
+    "version": 32803
   },
   "ksu": {
-    "pin": "b318656a8f1b7b8e7b3640054b03fa9ab4461a42",
-    "skip": []
+    "pin": "a142d89611cdc1accbb633da050fee30673f4a2b",
+    "skip": [],
+    "version": 32777
   },
   "ksunext": {
-    "pin": "038d337d07a856891758ad72b246374d89dccccd",
-    "skip": []
+    "pin": "404c1bbaf6af51b57ef3d03fe00a4aec7f1e2796",
+    "skip": [],
+    "version": 33768
   },
   "bakasu": {
-    "pin": "6a9851e06ef5173af3f9b4c22231817bec5bb828",
-    "skip": []
+    "pin": "4ccbfff022d30158990098e915066f10dc273534",
+    "skip": [],
+    "version": 35351
   },
   "sukisu": {
     "pin": "",
     "skip": []
   },
   "sukisu_builtin": {
-    "pin": "4bec532dd447e2852aa8932afa768255350c103a",
-    "skip": []
+    "pin": "c776d8abddc2e67a4cfed5f2b6acff0f6869ada1",
+    "skip": [],
+    "tag": "v3.0.1",
+    "version": 35204
   },
   "susfs_kowsu": {
-    "pin": "27dd26e169d1ccec7b4d48bb2d157aaa90bb18a5",
+    "pin": "5391c3b97e52e2b3554893cec6ee57f9f921dd61",
     "skip": []
   },
   "susfs_ksu": {
-    "pin": "27dd26e169d1ccec7b4d48bb2d157aaa90bb18a5",
+    "pin": "5391c3b97e52e2b3554893cec6ee57f9f921dd61",
     "skip": []
   },
   "susfs_ksunext": {
-    "pin": "870663d317f8352f62ec1a95161919debd1fc602",
+    "pin": "f7387a0e5361a407f8911070ae9705496277d00a",
     "skip": []
   },
   "susfs_bakasu": {
-    "pin": "27dd26e169d1ccec7b4d48bb2d157aaa90bb18a5",
+    "pin": "5391c3b97e52e2b3554893cec6ee57f9f921dd61",
     "skip": []
   },
   "susfs_sukisu": {
-    "pin": "27dd26e169d1ccec7b4d48bb2d157aaa90bb18a5",
+    "pin": "5391c3b97e52e2b3554893cec6ee57f9f921dd61",
     "skip": []
   },
   "finasu": {
-    "pin": "1627e52fdaf1bb5eeeb6ae763eb15c18a111511e",
-    "skip": []
+    "pin": "e46eba62b6faee312deaaffb922f568bb864aa89",
+    "skip": [],
+    "version": 33449
   },
   "susfs_finasu": {
-    "pin": "27dd26e169d1ccec7b4d48bb2d157aaa90bb18a5",
+    "pin": "5391c3b97e52e2b3554893cec6ee57f9f921dd61",
     "skip": []
   },
   "midorisu": {
-    "pin": "9c3618dbf10ffb533b9d6dc6b3f1daf8bce1141a",
-    "skip": []
+    "pin": "df4de3f2aaabdcbf87397c1e494996820ef22328",
+    "skip": [],
+    "version": 33843
   },
   "midorisu_kow": {
-    "pin": "139645200737a6f8c8cd70c1c9aa0de82ed189f1",
+    "pin": "13481808e8a1bd92294bbf9620dca2761b942191",
     "skip": []
   },
   "susfs_midorisu": {
-    "pin": "27dd26e169d1ccec7b4d48bb2d157aaa90bb18a5",
+    "pin": "5391c3b97e52e2b3554893cec6ee57f9f921dd61",
     "skip": []
   }
 }

@@ -97,13 +97,20 @@ def scan_patch_rejects(kernel_src: Path) -> None:
     log("No rejected patch hunks in the kernel tree ✅")
 
 
-def resolve_versioned_patch(base_dir: Path, kernel_version: str, pattern: str, fallback: Path) -> Path:
+def resolve_versioned_patch(
+    base_dir: Path,
+    kernel_version: str,
+    pattern: str,
+    fallback: Path | None = None,
+) -> Path:
     ver_dir = base_dir / kernel_version
     if ver_dir.is_dir():
         matches = sorted(ver_dir.glob(pattern))
         if matches:
             return matches[-1]
-    return fallback
+    if fallback is not None:
+        return fallback
+    return ver_dir / pattern
 
 
 def gki_defconfig_enable(ctx: BuildContext, *options: str) -> None:

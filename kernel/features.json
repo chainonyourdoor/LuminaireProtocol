@@ -63,7 +63,7 @@
   "patches": {
     "bore": {
       "name": "BORE",
-      "versions": ["6.1", "6.12"]
+      "versions": ["6.1", "6.6", "6.12"]
     },
     "bbrv3": {
       "name": "BBRv3",
@@ -75,19 +75,31 @@
     },
     "le9uo": {
       "name": "le9uo",
-      "versions": ["6.1", "6.12"]
+      "versions": ["6.1", "6.6", "6.12"]
     },
     "kcompressd": {
       "name": "Kcompressd",
-      "versions": ["6.1", "6.12"]
+      "versions": ["6.1", "6.6", "6.12"]
     },
     "reflex": {
       "name": "Reflex",
-      "versions": ["6.1", "6.12"]
+      "versions": ["6.1", "6.6", "6.12"]
     },
     "adios": {
       "name": "ADIOS",
-      "versions": ["6.1", "6.12"]
+      "versions": ["6.1", "6.6", "6.12"]
+    },
+    "ds4": {
+      "name": "DS4 Clones",
+      "versions": ["6.1", "6.6"]
+    },
+    "boeffla": {
+      "name": "Boeffla Wakelock Blocker",
+      "versions": ["6.6"]
+    },
+    "sss": {
+      "name": "sss Governor",
+      "versions": ["6.6"]
     },
     "fixmap_revert": {
       "name": "Fixmap revert",

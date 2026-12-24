@@ -144,6 +144,7 @@ def _stage_summary(ctx: BuildContext, status: str) -> None:
         "| Field | Value |",
         "| :--- | :--- |",
         f"| **Status** | `{status}` |",
+        f"| **Device** | `{ctx.features.device_data.get('name') or 'GKI'}` |",
         f"| **Kernel** | `{linux_ver}{ctx.localversion}` (`{ctx.kernel_branch}`) |",
         f"| **Toolchain** | `{ctx.compiler_string or ctx.build_system}` · LTO `{ctx.lto_mode}` |",
         f"| **Compile Time** | `{_format_duration(ctx.build_seconds)}` |",
@@ -170,7 +171,7 @@ def cmd_matrix(_args: argparse.Namespace) -> None:
     inputs = json.loads(os.environ.get("INPUTS_JSON", "{}"))
     susfs_enabled = os.environ.get("SUSFS_ENABLED", "false").lower() == "true"
     ref_name = os.environ.get("REF_NAME", "main")
-    kernel_version = os.environ.get("KERNEL_VERSION", "").strip()
+    kernel_version = features.resolve_kernel_version(os.environ.get("KERNEL_VERSION", "").strip())
     branch_override = os.environ.get("KERNEL_BRANCH_OVERRIDE", "").strip()
 
     include = [
@@ -194,8 +195,11 @@ def cmd_matrix(_args: argparse.Namespace) -> None:
                 selected_addons.append(key)
         elif inputs.get(key) is True:
             selected_addons.append(key)
+    device_slug = features.device_name or "gki"
+    device_label = features.device_data.get("name") or "GKI"
     github_output("addons", ",".join(selected_addons))
-    github_output("safe_ref", ref_name.replace("/", "-"))
+    github_output("safe_ref", f"{ref_name.replace('/', '-')}-{device_slug}")
+    github_output("resolved_kernel_version", kernel_version)
 
     resolved_branch = features.resolve_kernel_branch(kernel_version, branch_override)
     verify_kernel_branch(kernel_version, resolved_branch)
@@ -211,6 +215,7 @@ def cmd_matrix(_args: argparse.Namespace) -> None:
             "",
             "| Field | Value |",
             "| :--- | :--- |",
+            f"| **Device** | `{device_label}` |",
             f"| **Branch** | `{resolved_branch}` (`{kernel_version}`) |",
             f"| **Build System** | `{inputs.get('build_system', 'N/A')}` · LTO `{inputs.get('lto_mode', 'N/A')}` |",
             f"| **Run Mode** | `{inputs.get('run_mode', 'N/A')}` |",
@@ -218,7 +223,7 @@ def cmd_matrix(_args: argparse.Namespace) -> None:
             f"| **Addons** | {', '.join(f'`{a}`' for a in selected_addons) or '—'} |",
         ])
     )
-    log(f"Matrix: {len(include)} variant(s) | Branch: {resolved_branch} | Addons: {','.join(selected_addons) or 'none'} ✅")
+    log(f"Matrix: {len(include)} variant(s) | Device: {device_label} | Branch: {resolved_branch} | Addons: {','.join(selected_addons) or 'none'} ✅")
 
 
 def cmd_prepare(_args: argparse.Namespace) -> None:

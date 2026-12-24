@@ -208,11 +208,11 @@ def _addon_droidspaces(ctx: BuildContext) -> bool:
                     if not rel:
                         continue
                     up_patch = upstream_dir / DROIDSPACES_KABI_DIR / rel
-                    local_patch = ctx.root_dir / "kernel" / "kabi" / f"{name}.patch"
+                    local_patch = ctx.root_dir / "kernel" / "patches" / "kabi" / f"{name}.patch"
                     if not up_patch.is_file():
                         warn(f"Droidspaces {version}: upstream kABI patch for {name} not found ({rel})")
                     elif local_patch.is_file() and _patch_change_lines(local_patch) != _patch_change_lines(up_patch):
-                        warn(f"Droidspaces {version}: kABI patch {name} differs from upstream — review and boot-test before updating kernel/kabi/{name}.patch")
+                        warn(f"Droidspaces {version}: kABI patch {name} differs from upstream — review and boot-test before updating kernel/patches/kabi/{name}.patch")
             else:
                 warn("Droidspaces: upstream fetch failed — using the committed list")
         except Exception:
@@ -332,7 +332,7 @@ def _addon_rekernel(ctx: BuildContext) -> bool:
 
 
 def _addon_ntsync(ctx: BuildContext) -> bool:
-    local_patch = ctx.root_dir / "kernel" / "addons" / "ntsync" / ctx.kernel_version / "ntsync-mainline.patch"
+    local_patch = ctx.root_dir / "kernel" / "patches" / "addons" / "ntsync" / ctx.kernel_version / "ntsync-mainline.patch"
     if local_patch.is_file():
         log(f"🪟 Applying NTSync mainline patch (local {ctx.kernel_version})...")
         apply_patch("NTSync", local_patch, ctx.kernel_src, fuzz=0)

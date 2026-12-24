@@ -1,9 +1,17 @@
 name: "Luminaire Builder"
-run-name: "${{ inputs.kernel_version }} | ${{ inputs.lto_mode != 'NONE' && format('{0} LTO x ', inputs.lto_mode) || '' }}${{ contains(inputs.build_system, 'Kleaf') && 'Kleaf' || contains(inputs.build_system, 'AOSP') && 'AOSP' || contains(inputs.build_system, 'Cirrus') && 'Cirrus' || contains(inputs.build_system, 'Neutron') && 'Neutron' || contains(inputs.build_system, 'WeebX') && 'WeebX' || 'Zyc' }} (${{ inputs.run_mode }})"
+run-name: "${{ inputs.device }} · ${{ inputs.kernel_version }} | ${{ inputs.lto_mode != 'NONE' && format('{0} LTO x ', inputs.lto_mode) || '' }}${{ contains(inputs.build_system, 'Kleaf') && 'Kleaf' || contains(inputs.build_system, 'AOSP') && 'AOSP' || contains(inputs.build_system, 'Cirrus') && 'Cirrus' || contains(inputs.build_system, 'Neutron') && 'Neutron' || contains(inputs.build_system, 'WeebX') && 'WeebX' || 'Zyc' }} (${{ inputs.run_mode }})"
 
 on:
   workflow_dispatch:
     inputs:
+      device:
+        description: "Device"
+        type: choice
+        default: "GKI"
+        options:
+          - "GKI"
+          - "duchamp"
+          - "onyx"
       build_system:
         description: "Build System"
         type: choice
@@ -18,8 +26,9 @@ on:
       kernel_version:
         description: "Kernel Version"
         type: choice
-        default: "6.1"
+        default: "Auto"
         options:
+          - "Auto"
           - "5.10"
           - "5.15"
           - "6.1"
@@ -146,6 +155,7 @@ permissions:
 env:
   DEBIAN_FRONTEND: noninteractive
   IS_MAKE: ${{ startsWith(inputs.build_system, 'Make') }}
+  DEVICE_NAME: ${{ inputs.device == 'GKI' && '' || inputs.device }}
 
 jobs:
 
@@ -159,6 +169,7 @@ jobs:
       matrix: ${{ steps.set.outputs.matrix }}
       addons: ${{ steps.set.outputs.addons }}
       safe_ref: ${{ steps.set.outputs.safe_ref }}
+      resolved_kernel_version: ${{ steps.set.outputs.resolved_kernel_version }}
       resolved_kernel_branch: ${{ steps.set.outputs.resolved_kernel_branch }}
       cache_refreshed: ${{ inputs.refresh_cache != 'no' }}
 
@@ -216,7 +227,7 @@ jobs:
       CACHE_REFRESHED:         ${{ needs.prepare.outputs.cache_refreshed }}
       KERNEL_VARIANT:          ${{ matrix.kernel_variant }}
       SUSFS_ENABLED:           ${{ matrix.susfs }}
-      KERNEL_VERSION:          ${{ inputs.kernel_version }}
+      KERNEL_VERSION:          ${{ needs.prepare.outputs.resolved_kernel_version }}
       KERNEL_BRANCH_OVERRIDE:  ${{ inputs.kernel_branch_override }}
       LOCALVERSION_OVERRIDE:   ${{ inputs.localversion_override }}
       BUILD_IDENTITY_OVERRIDE: "chainonyourdoor@LuminaireCI"
@@ -378,7 +389,7 @@ jobs:
           ROOT_DIR:                  ${{ github.workspace }}
           STAGE_DIR:                 /tmp/post-stage
           RUN_MODE:                  ${{ inputs.run_mode }}
-          KERNEL_VERSION:            ${{ inputs.kernel_version }}
+          KERNEL_VERSION:            ${{ needs.prepare.outputs.resolved_kernel_version }}
           CHANGELOG:                 ${{ inputs.changelog }}
           EXPECTED_MATRIX_JSON:      ${{ needs.prepare.outputs.matrix }}
           GITHUB_SERVER_URL:         ${{ github.server_url }}

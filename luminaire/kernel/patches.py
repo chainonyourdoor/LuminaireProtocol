@@ -61,7 +61,7 @@ def _extract_patch_version(patch_file: Path, prefix: str) -> str:
 
 def _patch_bore(ctx: BuildContext) -> None:
     base = ctx.root_dir / "kernel" / "patches" / "bore"
-    patch = resolve_versioned_patch(base, ctx.kernel_version, "bore-v*.patch", base / "bore-v7.0.1.patch")
+    patch = resolve_versioned_patch(base, ctx.kernel_version, "bore-v*.patch")
     log("🔥 Applying BORE CPU scheduler patch...")
     apply_patch("BORE", patch, ctx.kernel_src, fuzz=0)
     gki_defconfig_enable(ctx, "CONFIG_SCHED_BORE")
@@ -109,7 +109,7 @@ def _apply_tolerant_510_sysctl(ctx: BuildContext) -> None:
 
 
 def _patch_bbrv3(ctx: BuildContext) -> None:
-    base = ctx.root_dir / "kernel" / "patches" / "bbrv3"
+    base = ctx.root_dir / "kernel" / "patches" / "bbrv3" / ctx.kernel_version
     local_patch = base / f"{ctx.kernel_branch}.patch"
     if not local_patch.is_file():
         lts_patch = base / f"{ctx.android_version}-{ctx.kernel_version}-lts.patch"
@@ -179,7 +179,7 @@ def _patch_bbg(ctx: BuildContext) -> None:
 
 def _patch_le9uo(ctx: BuildContext) -> None:
     base = ctx.root_dir / "kernel" / "patches" / "le9uo"
-    patch = resolve_versioned_patch(base, ctx.kernel_version, "le9uo-v*.patch", base / "le9uo-v1.15.patch")
+    patch = resolve_versioned_patch(base, ctx.kernel_version, "le9uo-v*.patch")
     log("🛡️ Applying le9uo working set protection patch...")
     apply_patch("le9uo", patch, ctx.kernel_src, fuzz=0)
 
@@ -212,7 +212,7 @@ def _patch_le9uo(ctx: BuildContext) -> None:
 
 def _patch_kcompressd(ctx: BuildContext) -> None:
     base = ctx.root_dir / "kernel" / "patches" / "kcompressd"
-    patch = resolve_versioned_patch(base, ctx.kernel_version, "kcompressd-v*.patch", base / "kcompressd-v0.5.patch")
+    patch = resolve_versioned_patch(base, ctx.kernel_version, "kcompressd-v*.patch")
     log("⚙️ Applying Kcompressd patch...")
     apply_patch("kcompressd", patch, ctx.kernel_src, fuzz=0)
     mm_kconfig = ctx.kernel_src / "mm" / "Kconfig"
@@ -224,7 +224,7 @@ def _patch_kcompressd(ctx: BuildContext) -> None:
 
 def _patch_reflex(ctx: BuildContext) -> None:
     base = ctx.root_dir / "kernel" / "patches" / "reflex"
-    patch = resolve_versioned_patch(base, ctx.kernel_version, "reflex-v*.patch", base / "reflex-v0.4.0.patch")
+    patch = resolve_versioned_patch(base, ctx.kernel_version, "reflex-v*.patch")
     log("⚡ Applying Reflex CPUFreq governor patch...")
     apply_patch("Reflex", patch, ctx.kernel_src, fuzz=0)
     gki_defconfig_enable(ctx, "CONFIG_CPU_FREQ_GOV_REFLEX")
@@ -234,7 +234,7 @@ def _patch_reflex(ctx: BuildContext) -> None:
 
 def _patch_adios(ctx: BuildContext) -> None:
     base = ctx.root_dir / "kernel" / "patches" / "adios"
-    patch = resolve_versioned_patch(base, ctx.kernel_version, "adios-v*.patch", base / "adios-v3.3.0.patch")
+    patch = resolve_versioned_patch(base, ctx.kernel_version, "adios-v*.patch")
     log("💾 Applying ADIOS I/O scheduler patch...")
     apply_patch("ADIOS", patch, ctx.kernel_src, fuzz=0)
     gki_defconfig_enable(ctx, "CONFIG_MQ_IOSCHED_ADIOS")
@@ -243,21 +243,24 @@ def _patch_adios(ctx: BuildContext) -> None:
 
 
 def _patch_fixmap_revert(ctx: BuildContext) -> None:
-    patch = ctx.root_dir / "kernel" / "patches" / "fixmap_revert" / "fixmap_revert.patch"
+    base = ctx.root_dir / "kernel" / "patches" / "fixmap_revert"
+    patch = resolve_versioned_patch(base, ctx.kernel_version, "fixmap_revert.patch")
     log("↩️ Reverting arm64 fixmap early_ioremap change...")
     apply_patch("Fixmap revert", patch, ctx.kernel_src)
     log("arm64 fixmap early_ioremap change reverted ✅")
 
 
 def _patch_ds4(ctx: BuildContext) -> None:
-    patch = ctx.root_dir / "kernel" / "patches" / "ds4" / "ds4-clones.patch"
+    base = ctx.root_dir / "kernel" / "patches" / "ds4"
+    patch = resolve_versioned_patch(base, ctx.kernel_version, "ds4-clones.patch")
     log("🎮 Applying DualShock 4 clone fallback patch...")
     apply_patch("DS4 clones", patch, ctx.kernel_src, fuzz=0)
     log("DualShock 4 clone fallback integrated ✅")
 
 
 def _patch_boeffla(ctx: BuildContext) -> None:
-    patch = ctx.root_dir / "kernel" / "patches" / "boeffla" / "boeffla.patch"
+    base = ctx.root_dir / "kernel" / "patches" / "boeffla"
+    patch = resolve_versioned_patch(base, ctx.kernel_version, "boeffla.patch")
     log("🔋 Applying Boeffla wakelock blocker patch...")
     apply_patch("Boeffla wakelock blocker", patch, ctx.kernel_src, fuzz=0)
     gki_defconfig_enable(ctx, "CONFIG_BOEFFLA_WL_BLOCKER")
@@ -265,7 +268,8 @@ def _patch_boeffla(ctx: BuildContext) -> None:
 
 
 def _patch_sss(ctx: BuildContext) -> None:
-    patch = ctx.root_dir / "kernel" / "patches" / "sss" / "sss.patch"
+    base = ctx.root_dir / "kernel" / "patches" / "sss"
+    patch = resolve_versioned_patch(base, ctx.kernel_version, "sss.patch")
     log("⚡ Applying sss CPUFreq governor patch...")
     apply_patch("sss governor", patch, ctx.kernel_src, fuzz=0)
     gki_defconfig_enable(ctx, "CONFIG_CPU_FREQ_GOV_SSS")
@@ -345,7 +349,7 @@ def run_device(ctx: BuildContext) -> None:
 
 def apply_kabi_patches(ctx: BuildContext) -> None:
     for name in ctx.features.kabi_patches(ctx.kernel_version):
-        patch = ctx.root_dir / "kernel" / "kabi" / f"{name}.patch"
+        patch = ctx.root_dir / "kernel" / "patches" / "kabi" / f"{name}.patch"
         if not patch.is_file():
             fail(f"KaBI patch missing: {name}.patch")
         apply_patch(f"KaBI {patch.name}", patch, ctx.kernel_src, fuzz=3)

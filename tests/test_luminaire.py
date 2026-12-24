@@ -47,7 +47,21 @@ class FeaturesAndContextTests(unittest.TestCase):
         self.assertEqual(features.kabi_patches("5.10"), ["sysvipc_below_6_12", "posix_mqueue_5_10"])
         self.assertEqual(features.kabi_patches("6.12"), ["sysvipc_6_12"])
         self.assertTrue(features.supports_version("patches", "bore", "6.12"))
+        self.assertTrue(features.supports_version("patches", "bore", "6.6"))
         self.assertFalse(features.supports_version("patches", "bore", "5.10"))
+
+        gki = Features.load(REPO_ROOT, device="GKI")
+        self.assertEqual(gki.device_name, "")
+        self.assertEqual(gki.resolve_kernel_version("Auto"), "6.1")
+
+        duchamp = Features.load(REPO_ROOT, device="duchamp")
+        self.assertEqual(duchamp.device_name, "duchamp")
+        self.assertEqual(duchamp.resolve_kernel_version("Auto"), "6.1")
+
+        onyx = Features.load(REPO_ROOT, device="onyx")
+        self.assertEqual(onyx.device_name, "onyx")
+        self.assertEqual(onyx.resolve_kernel_version("Auto"), "6.6")
+        self.assertIn("icc_crc", onyx.device_patches())
 
     def test_parse_build_system(self) -> None:
         self.assertEqual(parse_build_system("Kleaf - AOSP"), ("KLEAF", "aosp"))
@@ -206,10 +220,16 @@ class DefconfigAndCorePatchTests(unittest.TestCase):
 class PatchAndKsuTests(unittest.TestCase):
     def test_resolve_versioned_patch_fallback(self) -> None:
         base = REPO_ROOT / "kernel" / "patches" / "bore"
-        p612 = resolve_versioned_patch(base, "6.12", "bore-v*.patch", base / "bore-v7.0.1.patch")
+        p612 = resolve_versioned_patch(base, "6.12", "bore-v*.patch")
         self.assertEqual(p612.name, "bore-v7.0.2.patch")
-        p61 = resolve_versioned_patch(base, "6.1", "bore-v*.patch", base / "bore-v7.0.1.patch")
+        p66 = resolve_versioned_patch(base, "6.6", "bore-v*.patch")
+        self.assertEqual(p66.name, "bore-v7.0.1.patch")
+        p61 = resolve_versioned_patch(base, "6.1", "bore-v*.patch")
         self.assertEqual(p61.name, "bore-v7.0.1.patch")
+        self.assertTrue((REPO_ROOT / "kernel" / "patches" / "addons" / "ntsync" / "6.6" / "ntsync-mainline.patch").is_file())
+        self.assertTrue((REPO_ROOT / "kernel" / "patches" / "kabi" / "sysvipc_below_6_12.patch").is_file())
+        self.assertTrue((REPO_ROOT / "kernel" / "patches" / "ds4" / "6.1" / "ds4-clones.patch").is_file())
+        self.assertTrue((REPO_ROOT / "kernel" / "patches" / "ds4" / "6.6" / "ds4-clones.patch").is_file())
 
     def test_scan_patch_rejects(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:

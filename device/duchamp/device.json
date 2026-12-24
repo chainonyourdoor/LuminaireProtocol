@@ -1,0 +1,6 @@
+{
+  "name": "POCO X6 Pro (duchamp)",
+  "soc": "MT6897",
+  "kernel": "6.1",
+  "patches": {}
+}

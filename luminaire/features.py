@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,19 +26,27 @@ class Features:
     device_data: dict[str, Any]
 
     @classmethod
-    def load(cls, root_dir: Path) -> "Features":
+    def load(cls, root_dir: Path, device: str = "") -> "Features":
         features_path = root_dir / "kernel" / "features.json"
         if not features_path.is_file():
             fail(f"Features file not found: {features_path}")
         data = json.loads(features_path.read_text(encoding="utf-8"))
-        device_name = data.get("device") or ""
+        device_name = (device or os.environ.get("DEVICE_NAME", "").strip() or data.get("device") or "").strip()
+        if device_name.upper() == "GKI":
+            device_name = ""
         device_data: dict[str, Any] = {}
         if device_name:
             manifest = root_dir / "device" / device_name / "device.json"
             if not manifest.is_file():
-                fail(f"Device '{device_name}' is set in kernel/features.json but {manifest} doesn't exist.")
+                fail(f"Device '{device_name}' requested but {manifest} doesn't exist.")
             device_data = json.loads(manifest.read_text(encoding="utf-8"))
         return cls(root_dir=root_dir, data=data, device_name=device_name, device_data=device_data)
+
+    def resolve_kernel_version(self, raw: str) -> str:
+        val = raw.strip()
+        if not val or val.lower() == "auto":
+            return str(self.device_data.get("kernel") or "6.1")
+        return val
 
     def tokens(self, kind: str) -> list[str]:
         entry = self.data.get(kind, [])

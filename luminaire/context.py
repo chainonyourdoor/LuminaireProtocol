@@ -122,9 +122,10 @@ class BuildContext:
     def from_env(cls, root_dir: Path | None = None) -> "BuildContext":
         root = (root_dir or Path(os.environ.get("ROOT_DIR") or os.environ.get("GITHUB_WORKSPACE") or Path.cwd())).resolve()
         features = Features.load(root)
-        kernel_version = os.environ.get("KERNEL_VERSION", "").strip()
-        if not kernel_version:
+        raw_version = os.environ.get("KERNEL_VERSION", "").strip()
+        if not raw_version:
             fail("KERNEL_VERSION is not set")
+        kernel_version = features.resolve_kernel_version(raw_version)
         android_version = features.resolve_android_version(kernel_version)
         branch_override = os.environ.get("KERNEL_BRANCH_OVERRIDE", "").strip()
         kernel_branch = features.resolve_kernel_branch(kernel_version, branch_override)
