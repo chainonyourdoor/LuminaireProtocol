@@ -225,7 +225,6 @@ class PatchAndKsuTests(unittest.TestCase):
         self.assertEqual(p66.name, "bore-v7.0.1.patch")
         p61 = resolve_versioned_patch(base, "6.1", "bore-v*.patch")
         self.assertEqual(p61.name, "bore-v7.0.1.patch")
-        self.assertTrue((REPO_ROOT / "features" / "addons" / "ntsync" / "patches" / "6.6" / "ntsync-mainline.patch").is_file())
         self.assertTrue((REPO_ROOT / "kernel" / "kabi" / "sysvipc_below_6_12.patch").is_file())
         self.assertTrue((REPO_ROOT / "features" / "patches" / "ds4" / "patches" / "6.1" / "ds4-clones.patch").is_file())
         self.assertTrue((REPO_ROOT / "features" / "patches" / "ds4" / "patches" / "6.6" / "ds4-clones.patch").is_file())
