@@ -26,31 +26,54 @@ COLOR_YELLOW = "\033[0;33m"
 COLOR_CYAN = "\033[0;36m"
 COLOR_RESET = "\033[0m"
 
+_GROUP_DEPTH = 0
+
 
 class LuminaireError(RuntimeError):
     pass
 
 
+def _in_github_actions() -> bool:
+    return os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
+
+
+def _escape_gha_data(msg: str) -> str:
+    return msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
 def log(msg: str) -> None:
-    print(f"{COLOR_CYAN}[LOG]{COLOR_RESET} {msg}", file=sys.stderr, flush=True)
+    print(f"{COLOR_CYAN}[LOG]{COLOR_RESET} {msg}", flush=True)
 
 
 def warn(msg: str) -> None:
-    print(f"{COLOR_YELLOW}[WARN]{COLOR_RESET} {msg}", file=sys.stderr, flush=True)
+    if _in_github_actions():
+        print(f"::warning::{_escape_gha_data(msg)}", flush=True)
+    else:
+        print(f"{COLOR_YELLOW}[WARN]{COLOR_RESET} {msg}", flush=True)
 
 
 def fail(msg: str) -> None:
-    print(f"{COLOR_RED}[ERROR]{COLOR_RESET} {msg}", file=sys.stderr, flush=True)
+    if _in_github_actions():
+        print(f"::error::{_escape_gha_data(msg)}", flush=True)
+    else:
+        print(f"{COLOR_RED}[ERROR]{COLOR_RESET} {msg}", flush=True)
     raise LuminaireError(msg)
 
 
 @contextlib.contextmanager
 def group(title: str) -> Iterator[None]:
-    print(f"::group::{title}", flush=True)
+    global _GROUP_DEPTH
+    if _GROUP_DEPTH == 0:
+        print(f"::group::{title}", flush=True)
+    else:
+        print(f"── {title}", flush=True)
+    _GROUP_DEPTH += 1
     try:
         yield
     finally:
-        print("::endgroup::", flush=True)
+        _GROUP_DEPTH -= 1
+        if _GROUP_DEPTH == 0:
+            print("::endgroup::", flush=True)
 
 
 def github_env(key: str, value: str) -> None:
@@ -75,6 +98,22 @@ def github_output(key: str, value: str) -> None:
             fh.write(f"{key}<<{delim}\n{value}\n{delim}\n")
         else:
             fh.write(f"{key}={value}\n")
+
+
+def github_path(path: Path | str) -> None:
+    path_file = os.environ.get("GITHUB_PATH", "")
+    if not path_file:
+        return
+    with open(path_file, "a", encoding="utf-8") as fh:
+        fh.write(f"{path}\n")
+
+
+def github_summary(markdown: str) -> None:
+    summary_file = os.environ.get("GITHUB_STEP_SUMMARY", "")
+    if not summary_file:
+        return
+    with open(summary_file, "a", encoding="utf-8") as fh:
+        fh.write(markdown.rstrip("\n") + "\n\n")
 
 
 def mark_stage_ok(name: str) -> None:

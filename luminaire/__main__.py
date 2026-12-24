@@ -11,7 +11,6 @@ import argparse
 import json
 import os
 import sys
-import time
 from pathlib import Path
 
 from luminaire.build.branding import apply_branding
@@ -26,7 +25,16 @@ from luminaire.kernel.patches import run_device, run_patches
 from luminaire.ksu.checkpoint import derive_checkpoint_components, run_checkpoint_engine, run_scout
 from luminaire.ksu.mirrors import setup_mirror_auth
 from luminaire.ksu.variants import run_variant
-from luminaire.proc import LuminaireError, fail, github_output, group, log, mark_stage_ok, run_split
+from luminaire.proc import (
+    LuminaireError,
+    fail,
+    github_output,
+    github_summary,
+    group,
+    log,
+    mark_stage_ok,
+    run_split,
+)
 from luminaire.release.anykernel import package_anykernel, prepare_ak3_cache
 from luminaire.release.telegram import run_post, stage_post
 from luminaire.setup.ccache import setup_ccache
@@ -46,6 +54,114 @@ def _ram_total() -> str:
             if len(parts) >= 2:
                 return parts[1]
     return "N/A"
+
+
+def _format_duration(seconds: int) -> str:
+    if seconds <= 0:
+        return "—"
+    mins, secs = divmod(seconds, 60)
+    return f"{mins}m {secs}s" if mins else f"{secs}s"
+
+
+def _stage_setup(ctx: BuildContext) -> None:
+    log(
+        f"{ctx.variant_label} | {ctx.run_mode} | {ctx.android_version}-{ctx.kernel_version} | "
+        f"{ctx.build_system} ({ctx.clang_variant}) | CPU: {os.cpu_count() or 1} | RAM: {_ram_total()}"
+    )
+    if not ctx.ksu_manifest_path.is_file():
+        fail(
+            f"Kernel version {ctx.kernel_version} is not yet supported — "
+            f"missing {ctx.ksu_manifest_path} (no KSU/patches implemented for this version)"
+        )
+    with group("📦 Toolchain & Dependencies"):
+        start_apt_install(ctx)
+        setup_ccache(ctx)
+        setup_clang(ctx)
+        wait_for_apt(ctx)
+    ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
+    ctx.out_dir.mkdir(parents=True, exist_ok=True)
+    ctx.save_state()
+
+
+def _stage_source(ctx: BuildContext) -> None:
+    with group("📥 Kernel Source"):
+        download_kernel_source(ctx, prepare_only=False)
+        log("Kernel source ready ✅")
+    with group("🔖 Branding"):
+        apply_branding(ctx)
+    mark_stage_ok("CHECKPOINT_PRE_VARIANT_OK")
+    ctx.save_state()
+
+
+def _stage_ksu(ctx: BuildContext) -> None:
+    run_variant(ctx)
+    mark_stage_ok("CHECKPOINT_VARIANT_OK")
+    ctx.save_state()
+
+
+def _stage_patch(ctx: BuildContext) -> None:
+    run_core(ctx)
+    run_patches(ctx)
+    run_device(ctx)
+    run_addons(ctx)
+    mark_stage_ok("CHECKPOINT_ADDONS_OK")
+    ctx.save_state()
+
+
+def _stage_compile(ctx: BuildContext) -> None:
+    compile_kernel(ctx)
+    mark_stage_ok("CHECKPOINT_BUILD_OK")
+    ctx.save_state()
+
+
+def _stage_verify(ctx: BuildContext) -> None:
+    verify_build(ctx)
+    ctx.save_state()
+
+
+def _stage_package(ctx: BuildContext) -> None:
+    if ctx.run_mode.upper() == "WARM RUN":
+        log("Warm Run: skipping AnyKernel3 packaging")
+        return
+    with group("📦 AnyKernel3"):
+        package_anykernel(ctx)
+    with group("📤 Stage Post"):
+        stage_post(ctx)
+    ctx.save_state()
+
+
+def _stage_summary(ctx: BuildContext, status: str) -> None:
+    icon = "✅" if status == "success" else ("⚠️" if status == "cancelled" else "❌")
+    emoji = mode_emoji(ctx.run_mode)
+    linux_ver = f"{ctx.kernel_version}.{ctx.sublevel}" if ctx.sublevel else ctx.kernel_version
+    patches = ", ".join(ctx.applied_patches) or "—"
+    addons = ", ".join(ctx.applied_addons) or "—"
+    artifact = f"`{ctx.zip_name}`" if ctx.zip_name else "—"
+
+    summary_md = "\n".join([
+        f"### {icon} {ctx.variant_summary()} — {emoji} {ctx.run_mode}",
+        "",
+        "| Field | Value |",
+        "| :--- | :--- |",
+        f"| **Status** | `{status}` |",
+        f"| **Kernel** | `{linux_ver}{ctx.localversion}` (`{ctx.kernel_branch}`) |",
+        f"| **Toolchain** | `{ctx.compiler_string or ctx.build_system}` · LTO `{ctx.lto_mode}` |",
+        f"| **Compile Time** | `{_format_duration(ctx.build_seconds)}` |",
+        f"| **Patches** | {patches} |",
+        f"| **Addons** | {addons} |",
+        f"| **Artifact** | {artifact} |",
+    ])
+    github_summary(summary_md)
+
+    if ctx.build_system != "KLEAF":
+        ccache_bin = ctx.home / "ccache-bin" / "ccache"
+        if ccache_bin.is_file():
+            with group("⚡ ccache Stats"):
+                proc = run_split([str(ccache_bin), "--show-stats"])
+                if proc.stdout:
+                    print(proc.stdout.rstrip(), flush=True)
+
+    log(f"{icon} {ctx.run_mode} ({status}) | {ctx.variant_summary()} | {_format_duration(ctx.build_seconds)}")
 
 
 def cmd_matrix(_args: argparse.Namespace) -> None:
@@ -84,22 +200,35 @@ def cmd_matrix(_args: argparse.Namespace) -> None:
     resolved_branch = features.resolve_kernel_branch(kernel_version, branch_override)
     verify_kernel_branch(kernel_version, resolved_branch)
     github_output("resolved_kernel_branch", resolved_branch)
+
+    variants_list = ", ".join(
+        f"`{item['kernel_variant']}+SUSFS`" if item["susfs"] else f"`{item['kernel_variant']}`"
+        for item in include
+    )
+    github_summary(
+        "\n".join([
+            "### ✨ Luminaire Build Matrix",
+            "",
+            "| Field | Value |",
+            "| :--- | :--- |",
+            f"| **Branch** | `{resolved_branch}` (`{kernel_version}`) |",
+            f"| **Build System** | `{inputs.get('build_system', 'N/A')}` · LTO `{inputs.get('lto_mode', 'N/A')}` |",
+            f"| **Run Mode** | `{inputs.get('run_mode', 'N/A')}` |",
+            f"| **Variants ({len(include)})** | {variants_list} |",
+            f"| **Addons** | {', '.join(f'`{a}`' for a in selected_addons) or '—'} |",
+        ])
+    )
     log(f"Matrix: {len(include)} variant(s) | Branch: {resolved_branch} | Addons: {','.join(selected_addons) or 'none'} ✅")
 
 
 def cmd_prepare(_args: argparse.Namespace) -> None:
     ctx = BuildContext.from_env(_root_dir())
-    print("========================================", flush=True)
-    print("  ✨ Luminaire Prepare ✨", flush=True)
-    print("========================================", flush=True)
-    print(f"  🏷️ {ctx.android_version}-{ctx.kernel_version}", flush=True)
-    print(f"  🖥️ CPU: {os.cpu_count() or 1} cores", flush=True)
-    print(f"  💾 RAM: {_ram_total()}", flush=True)
-    print(f"  📅 {time.strftime('%c')}", flush=True)
-    print("========================================", flush=True)
+    log(
+        f"Prepare | {ctx.android_version}-{ctx.kernel_version} | "
+        f"{ctx.build_system} ({ctx.clang_variant}) | CPU: {os.cpu_count() or 1} | RAM: {_ram_total()}"
+    )
 
     with group("📦 Setup"):
-        log(f"Paths configured ✅ (Build System: {ctx.build_system}, Clang: {ctx.clang_variant})")
         start_apt_install(ctx)
         setup_ccache(ctx)
         setup_clang(ctx)
@@ -115,76 +244,48 @@ def cmd_prepare(_args: argparse.Namespace) -> None:
     with group("🏁 Finalize"):
         wait_for_apt(ctx)
 
-    print("========================================", flush=True)
-    print("  ✅ Environment Ready! ✅", flush=True)
-    print(f"  🏷️ {ctx.android_version}-{ctx.kernel_version}", flush=True)
-    print("========================================", flush=True)
+    log(f"Environment ready ✅ ({ctx.android_version}-{ctx.kernel_version})")
+
+
+def cmd_step(args: argparse.Namespace) -> None:
+    root = _root_dir()
+    stage = args.stage
+    if stage == "setup":
+        ctx = BuildContext.from_env(root)
+        _stage_setup(ctx)
+        return
+
+    ctx = BuildContext.load_state(root)
+    if stage == "source":
+        _stage_source(ctx)
+    elif stage == "ksu":
+        _stage_ksu(ctx)
+    elif stage == "patch":
+        _stage_patch(ctx)
+    elif stage == "compile":
+        _stage_compile(ctx)
+    elif stage == "verify":
+        _stage_verify(ctx)
+    elif stage == "package":
+        _stage_package(ctx)
+    elif stage == "summary":
+        _stage_summary(ctx, args.status or "success")
+    else:
+        fail(f"Unknown build stage: {stage}")
 
 
 def cmd_build(_args: argparse.Namespace) -> None:
     ctx = BuildContext.from_env(_root_dir())
-    emoji = mode_emoji(ctx.run_mode)
-    print("========================================", flush=True)
-    print("  ✨ Luminaire Protocol ✨", flush=True)
-    print("========================================", flush=True)
-    print(f"  🏷️ {ctx.variant_label}", flush=True)
-    print(f"  {emoji} {ctx.run_mode}", flush=True)
-    print(f"  🖥️ CPU: {os.cpu_count() or 1} cores", flush=True)
-    print(f"  💾 RAM: {_ram_total()}", flush=True)
-    print(f"  📅 {time.strftime('%c')}", flush=True)
-    print("========================================", flush=True)
-
-    with group("📦 Setup"):
-        log(f"Paths configured ✅ (Build System: {ctx.build_system}, Clang: {ctx.clang_variant})")
-        start_apt_install(ctx)
-        setup_ccache(ctx)
-        setup_clang(ctx)
-
-    with group("⏳ Dependencies"):
-        wait_for_apt(ctx)
-
-    if not ctx.ksu_manifest_path.is_file():
-        fail(
-            f"Kernel version {ctx.kernel_version} is not yet supported — "
-            f"missing {ctx.ksu_manifest_path} (no KSU/patches implemented for this version)"
-        )
-
-    ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
-    ctx.out_dir.mkdir(parents=True, exist_ok=True)
-
-    with group("📥 Kernel Source"):
-        download_kernel_source(ctx, prepare_only=False)
-        log("Kernel source ready ✅")
-
-    with group("🔖 Branding"):
-        apply_branding(ctx)
-    mark_stage_ok("CHECKPOINT_PRE_VARIANT_OK")
-
-    run_variant(ctx)
-    mark_stage_ok("CHECKPOINT_VARIANT_OK")
-
-    run_core(ctx)
-    run_patches(ctx)
-    run_device(ctx)
-    run_addons(ctx)
-    mark_stage_ok("CHECKPOINT_ADDONS_OK")
-
-    with group(f"🏗️ Build Kernel ({ctx.build_system})"):
-        compile_kernel(ctx)
-    mark_stage_ok("CHECKPOINT_BUILD_OK")
-
+    _stage_setup(ctx)
+    _stage_source(ctx)
+    _stage_ksu(ctx)
+    _stage_patch(ctx)
+    with group(f"🏗️ Compile Kernel ({ctx.build_system})"):
+        _stage_compile(ctx)
     with group("✅ Verify"):
-        verify_build(ctx)
-
-    if ctx.run_mode.upper() != "WARM RUN":
-        with group("🚀 Release"):
-            package_anykernel(ctx)
-            stage_post(ctx)
-
-    print("========================================", flush=True)
-    print(f"  {emoji} {ctx.run_mode} Complete! {emoji}", flush=True)
-    print(f"  🏷️ {ctx.variant_summary()}", flush=True)
-    print("========================================", flush=True)
+        _stage_verify(ctx)
+    _stage_package(ctx)
+    _stage_summary(ctx, "success")
 
 
 def cmd_mirror_auth(_args: argparse.Namespace) -> None:
@@ -217,6 +318,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("mirror-auth").set_defaults(func=cmd_mirror_auth)
     sub.add_parser("scout").set_defaults(func=cmd_scout)
     sub.add_parser("build").set_defaults(func=cmd_build)
+
+    step = sub.add_parser("step")
+    step.add_argument("stage", choices=["setup", "source", "ksu", "patch", "compile", "verify", "package", "summary"])
+    step.add_argument("status", nargs="?", default="success")
+    step.set_defaults(func=cmd_step)
 
     ckpt = sub.add_parser("checkpoint")
     ckpt.add_argument("outcome")

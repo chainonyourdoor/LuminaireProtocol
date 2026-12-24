@@ -19,7 +19,7 @@ from typing import Any
 
 from luminaire.context import BuildContext, variant_display_name
 from luminaire.features import KERNEL_SOURCE_OWNER, Features, kernel_source_repo
-from luminaire.proc import fail, log, run_split, warn
+from luminaire.proc import fail, github_summary, log, run_split, warn
 
 RICH_LIMIT = 32768
 META_NAME = "luminaire.json"
@@ -618,5 +618,20 @@ def run_post(root_dir: Path) -> None:
         )
         msg_id = resp.get("result", {}).get("message_id", "")
         log(f"Sent ✅ {label} (message_id={msg_id})")
+        rows = "\n".join(
+            f"| `{m.get('variant', '')}` | `{m.get('variant_version', '—')}` | `{m['_zip'].name}` |"
+            for m in metas
+        )
+        github_summary(
+            "\n".join([
+                f"### 📨 Telegram Delivery — {label}",
+                "",
+                f"- **Target**: `{delivery}` · **Message ID**: `{msg_id}` · **Attachments**: `{len(specs)}`",
+                "",
+                "| Variant | Version | Artifact |",
+                "| :--- | :--- | :--- |",
+                rows,
+            ])
+        )
     finally:
         payload_path.unlink(missing_ok=True)

@@ -26,7 +26,7 @@ from luminaire.ksu.checkpoint import _resolve_component, derive_checkpoint_compo
 from luminaire.ksu.susfs import align_input_hook, deinline_patch
 from luminaire.ksu.variants import correct_version_display, finalize_version_display, ksu_wire
 from luminaire.patch import gki_defconfig_enable, resolve_versioned_patch, scan_patch_rejects
-from luminaire.proc import LuminaireError
+from luminaire.proc import LuminaireError, github_summary, group
 from luminaire.release.telegram import (
     assert_all_variants_staged,
     build_post_payload,
@@ -73,6 +73,61 @@ class FeaturesAndContextTests(unittest.TestCase):
         self.assertIn("--notrim", args_full)
         self.assertIn("--lto=full", args_full)
         self.assertIn("--action_env=MALLOC_ARENA_MAX=2", args_full)
+
+    def test_state_roundtrip_and_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            os.environ["KERNEL_VERSION"] = "6.1"
+            os.environ["KERNEL_VARIANT"] = "KSU"
+            os.environ["BUILD_SYSTEM"] = "Make - Neutron"
+            os.environ["LTO_MODE"] = "THIN"
+            os.environ["CCACHE_DIR"] = str(tmp / ".ccache")
+            os.environ["CCACHE_MAXSIZE"] = "900M"
+            summary_file = tmp / "summary.md"
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary_file)
+            try:
+                ctx = BuildContext.from_env(REPO_ROOT)
+                orig_ws = BuildContext.workspace_dir
+                BuildContext.workspace_dir = property(lambda self: tmp / "ws")  # type: ignore[assignment]
+                try:
+                    ctx.sublevel = "196"
+                    ctx.build_user = "chainonyourdoor"
+                    ctx.build_host = "LuminaireCI"
+                    ctx.localversion = "-android14-11-Luminaire"
+                    ctx.build_timestamp = "Thu Dec 24 00:00:00 UTC 2026"
+                    ctx.compiler_string = "Neutron Clang 20.0.0"
+                    ctx.branding_kleaf_args = ["--noincompatible_strict_action_env"]
+                    ctx.ksu_dir = tmp / "KernelSU"
+                    ctx.applied_patches = ["bore", "bbrv3"]
+                    ctx.applied_addons = ["rkpvb"]
+                    ctx.addon_versions = {"rkpvb": "v1.14.0"}
+                    ctx.expected_configs = {"CONFIG_KSU=y", "CONFIG_RKPVB=y"}
+                    ctx.build_seconds = 125
+                    ctx.zip_path = tmp / "Ak3.zip"
+                    ctx.zip_name = "Ak3.zip"
+                    ctx.save_state()
+
+                    os.environ.pop("KBUILD_BUILD_USER", None)
+                    os.environ.pop("COMPILER_STRING", None)
+                    restored = BuildContext.load_state(REPO_ROOT)
+                    self.assertEqual(restored.sublevel, "196")
+                    self.assertEqual(restored.compiler_string, "Neutron Clang 20.0.0")
+                    self.assertEqual(restored.applied_patches, ["bore", "bbrv3"])
+                    self.assertEqual(restored.addon_versions, {"rkpvb": "v1.14.0"})
+                    self.assertEqual(restored.expected_configs, {"CONFIG_KSU=y", "CONFIG_RKPVB=y"})
+                    self.assertEqual(restored.build_seconds, 125)
+                    self.assertEqual(restored.zip_name, "Ak3.zip")
+                    self.assertEqual(os.environ.get("KBUILD_BUILD_USER"), "chainonyourdoor")
+                    self.assertEqual(os.environ.get("COMPILER_STRING"), "Neutron Clang 20.0.0")
+                finally:
+                    BuildContext.workspace_dir = orig_ws  # type: ignore[assignment]
+
+                with group("outer"):
+                    with group("inner"):
+                        github_summary("### Test Summary")
+                self.assertIn("### Test Summary", summary_file.read_text(encoding="utf-8"))
+            finally:
+                os.environ.pop("GITHUB_STEP_SUMMARY", None)
 
 
 class DefconfigAndCorePatchTests(unittest.TestCase):

@@ -20,6 +20,8 @@ from luminaire.context import BuildContext
 from luminaire.proc import (
     download_file,
     fail,
+    github_env,
+    github_path,
     http_fetch_text,
     latest_release_asset_url,
     log,
@@ -248,7 +250,9 @@ def setup_clang(ctx: BuildContext) -> None:
         warn("Could not parse Clang version from --version output")
 
     os.environ["COMPILER_STRING"] = ctx.compiler_string
+    github_env("COMPILER_STRING", ctx.compiler_string)
     os.environ["PATH"] = f"{ctx.tool_clang_dir / 'bin'}:{os.environ.get('PATH', '')}"
+    github_path(ctx.tool_clang_dir / "bin")
 
     log("Setting up ccache wrappers...")
     ctx.tool_ccache_wrappers.mkdir(parents=True, exist_ok=True)
@@ -264,4 +268,5 @@ def setup_clang(ctx: BuildContext) -> None:
         wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
     os.environ["PATH"] = f"{ctx.tool_ccache_wrappers}:{os.environ['PATH']}"
+    github_path(ctx.tool_ccache_wrappers)
     log(f"Clang ready | {ctx.compiler_string} ✅")

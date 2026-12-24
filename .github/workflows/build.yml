@@ -264,22 +264,42 @@ jobs:
         if: matrix.kernel_variant != 'VANILLA'
         run: python3 -m luminaire scout
 
-      - name: "Build Kernel (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
-        id: build
-        run: python3 -m luminaire build
+      - name: "Setup Toolchain"
+        run: python3 -m luminaire step setup
 
-      - name: "Ccache Stats"
-        if: always() && env.IS_MAKE == 'true'
-        run: '[ -x ~/ccache-bin/ccache ] && ~/ccache-bin/ccache --show-stats || true'
+      - name: "Kernel Source & Branding"
+        run: python3 -m luminaire step source
+
+      - name: "Root Solution (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
+        if: matrix.kernel_variant != 'VANILLA'
+        run: python3 -m luminaire step ksu
+
+      - name: "Core, Patches & Addons"
+        run: python3 -m luminaire step patch
+
+      - name: "Compile Kernel"
+        id: compile
+        run: python3 -m luminaire step compile
+
+      - name: "Verify Build"
+        run: python3 -m luminaire step verify
+
+      - name: "Package AnyKernel3"
+        if: inputs.run_mode != 'Warm Run'
+        run: python3 -m luminaire step package
+
+      - name: "Build Summary"
+        if: always()
+        run: python3 -m luminaire step summary "${{ job.status }}"
 
       - name: "Checkpoint"
         if: always() && matrix.kernel_variant != 'VANILLA' && inputs.run_mode != 'Dry Run'
         env:
           GH_TOKEN:       ${{ secrets.PERSONAL_TOKEN }}
           PERSONAL_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
-        run: python3 -m luminaire checkpoint "${{ steps.build.outcome }}"
+        run: python3 -m luminaire checkpoint "${{ job.status }}"
 
-      - name: "Upload Zip"
+      - name: "Upload Artifact"
         if: inputs.run_mode == 'Build'
         uses: actions/upload-artifact@v7
         with:
@@ -289,7 +309,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: "Save LTO Cache"
-        if: steps.build.outcome == 'success' && env.IS_MAKE == 'true' && inputs.lto_mode == 'THIN'
+        if: steps.compile.outcome == 'success' && env.IS_MAKE == 'true' && inputs.lto_mode == 'THIN'
         timeout-minutes: 10
         uses: ./.github/actions/cache-save
         with:
@@ -319,7 +339,7 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@v7
 
-      - name: "Download Post Stage"
+      - name: "Download Artifacts"
         uses: actions/download-artifact@v8
         with:
           path: /tmp/post-stage
@@ -347,7 +367,7 @@ jobs:
           docker logs tg-bot-api
           exit 1
 
-      - name: "Send Post"
+      - name: "Send Telegram Post"
         env:
           TELEGRAM_API_BASE:         http://localhost:8081
           TELEGRAM_BOT_TOKEN:        ${{ secrets.TELEGRAM_BOT_TOKEN }}

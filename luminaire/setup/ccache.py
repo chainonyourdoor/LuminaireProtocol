@@ -13,7 +13,7 @@ import stat
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, git_quiet, log, retry_rc, run, run_quiet
+from luminaire.proc import fail, git_quiet, github_env, log, retry_rc, run, run_quiet
 from luminaire.setup.deps import wait_for_apt
 
 CCACHE_ECS_REPO = "https://github.com/cctv18/ccache-ECS"
@@ -79,7 +79,7 @@ def setup_ccache(ctx: BuildContext) -> None:
     if not ctx.ccache_maxsize:
         fail("ccache: CCACHE_MAXSIZE is not set!")
 
-    os.environ.update({
+    ccache_env = {
         "CCACHE_COMPILER": str(ctx.tool_clang_dir / "bin" / "clang"),
         "CCACHE_BASEDIR": str(ctx.kernel_src),
         "CCACHE_IS_KERNEL_COMPILING": "true",
@@ -90,7 +90,10 @@ def setup_ccache(ctx: BuildContext) -> None:
         "CCACHE_COMPRESSLEVEL": "1",
         "CCACHE_DIR": str(ctx.ccache_dir),
         "CCACHE_MAXSIZE": ctx.ccache_maxsize,
-    })
+    }
+    os.environ.update(ccache_env)
+    for key, value in ccache_env.items():
+        github_env(key, value)
 
     ctx.ccache_dir.mkdir(parents=True, exist_ok=True)
     conf_file = ctx.ccache_dir / "ccache.conf"

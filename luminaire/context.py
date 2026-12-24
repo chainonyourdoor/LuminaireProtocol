@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -172,6 +173,115 @@ class BuildContext:
     @property
     def workspace_dir(self) -> Path:
         return self.root_dir / "workspace"
+
+    @property
+    def state_path(self) -> Path:
+        return self.workspace_dir / ".luminaire-state.json"
+
+    def save_state(self) -> None:
+        self.workspace_dir.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "sublevel": self.sublevel,
+            "kmi_generation": self.kmi_generation,
+            "build_user": self.build_user,
+            "build_host": self.build_host,
+            "localversion": self.localversion,
+            "build_timestamp": self.build_timestamp,
+            "compiler_string": self.compiler_string,
+            "branding_kleaf_args": list(self.branding_kleaf_args),
+            "ksu_dir": str(self.ksu_dir) if self.ksu_dir is not None else "",
+            "ksu_tag_name": self.ksu_tag_name,
+            "ksu_version_code": self.ksu_version_code,
+            "ksu_uapi_version": self.ksu_uapi_version,
+            "variant_version_display": self.variant_version_display,
+            "bbg_enabled": self.bbg_enabled,
+            "applied_patches": list(self.applied_patches),
+            "skipped_patches": list(self.skipped_patches),
+            "applied_addons": list(self.applied_addons),
+            "skipped_addons": list(self.skipped_addons),
+            "patch_versions": dict(self.patch_versions),
+            "addon_versions": dict(self.addon_versions),
+            "expected_configs": sorted(self.expected_configs),
+            "kbuild_log": str(self.kbuild_log) if self.kbuild_log is not None else "",
+            "build_seconds": self.build_seconds,
+            "zip_path": str(self.zip_path) if self.zip_path is not None else "",
+            "zip_name": self.zip_name,
+        }
+        tmp = self.state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(self.state_path)
+
+    def export_runtime_env(self) -> None:
+        if self.build_system != "KLEAF":
+            if self.ccache_dir is not None and self.ccache_maxsize:
+                os.environ.update({
+                    "CCACHE_COMPILER": str(self.tool_clang_dir / "bin" / "clang"),
+                    "CCACHE_BASEDIR": str(self.kernel_src),
+                    "CCACHE_IS_KERNEL_COMPILING": "true",
+                    "CCACHE_COMPILERCHECK": "none",
+                    "CCACHE_NOHASHDIR": "true",
+                    "CCACHE_NOHARDLINK": "true",
+                    "CCACHE_COMPRESS": "1",
+                    "CCACHE_COMPRESSLEVEL": "1",
+                    "CCACHE_DIR": str(self.ccache_dir),
+                    "CCACHE_MAXSIZE": self.ccache_maxsize,
+                })
+            path_entries = [p for p in os.environ.get("PATH", "").split(":") if p]
+            for extra in (self.tool_clang_dir / "bin", self.tool_ccache_wrappers):
+                extra_str = str(extra)
+                if extra.is_dir() and extra_str not in path_entries:
+                    path_entries.insert(0, extra_str)
+            os.environ["PATH"] = ":".join(path_entries)
+
+        if self.compiler_string:
+            os.environ["COMPILER_STRING"] = self.compiler_string
+
+        if self.build_user:
+            os.environ["BUILD_USER"] = self.build_user
+            os.environ["KBUILD_BUILD_USER"] = self.build_user
+        if self.build_host:
+            os.environ["BUILD_HOST"] = self.build_host
+            os.environ["KBUILD_BUILD_HOST"] = self.build_host
+        if self.localversion:
+            os.environ["LOCALVERSION"] = self.localversion
+        if self.build_timestamp:
+            os.environ["KBUILD_BUILD_TIMESTAMP"] = self.build_timestamp
+
+    @classmethod
+    def load_state(cls, root_dir: Path | None = None) -> "BuildContext":
+        ctx = cls.from_env(root_dir)
+        if ctx.state_path.is_file():
+            data = json.loads(ctx.state_path.read_text(encoding="utf-8"))
+            ctx.sublevel = data.get("sublevel", "")
+            ctx.kmi_generation = data.get("kmi_generation", "")
+            ctx.build_user = data.get("build_user", "")
+            ctx.build_host = data.get("build_host", "")
+            ctx.localversion = data.get("localversion", "")
+            ctx.build_timestamp = data.get("build_timestamp", "")
+            ctx.compiler_string = data.get("compiler_string", "")
+            ctx.branding_kleaf_args = list(data.get("branding_kleaf_args", []))
+            ksu_dir = data.get("ksu_dir", "")
+            ctx.ksu_dir = Path(ksu_dir) if ksu_dir else None
+            ctx.ksu_tag_name = data.get("ksu_tag_name", "")
+            ctx.ksu_version_code = data.get("ksu_version_code", "")
+            ctx.ksu_uapi_version = data.get("ksu_uapi_version", "")
+            ctx.variant_version_display = data.get("variant_version_display", "")
+            ctx.bbg_enabled = bool(data.get("bbg_enabled", False))
+            ctx.applied_patches = list(data.get("applied_patches", []))
+            ctx.skipped_patches = list(data.get("skipped_patches", []))
+            ctx.applied_addons = list(data.get("applied_addons", []))
+            ctx.skipped_addons = list(data.get("skipped_addons", []))
+            ctx.patch_versions = dict(data.get("patch_versions", {}))
+            ctx.addon_versions = dict(data.get("addon_versions", {}))
+            ctx.expected_configs = set(data.get("expected_configs", []))
+            kbuild_log = data.get("kbuild_log", "")
+            ctx.kbuild_log = Path(kbuild_log) if kbuild_log else None
+            ctx.build_seconds = int(data.get("build_seconds", 0))
+            zip_path = data.get("zip_path", "")
+            ctx.zip_path = Path(zip_path) if zip_path else None
+            ctx.zip_name = data.get("zip_name", "")
+        ctx.export_runtime_env()
+        return ctx
 
     @property
     def kernel_dir(self) -> Path:
