@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 chainonyourdoor <https://github.com/chainonyourdoor>
 
-# ======================================================
-# 🧪 TESTS — Luminaire Framework Unit Tests
-# ======================================================
-
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -18,13 +17,13 @@ from luminaire.build.branding import _ensure_scmversion_support, _set_defconfig_
 from luminaire.build.compile import build_kleaf_args
 from luminaire.build.defconfig import apply_fragment_to_defconfig, extract_default_lsm
 from luminaire.build.verify import _find_kleaf_config, verify_build
-from luminaire.context import BuildContext, format_ksu_version, parse_build_system
+from luminaire.context import BuildContext, parse_build_system
 from luminaire.kernel.core import patch_mkcompile_h, patch_module_bypass, patch_openssl3_compat
 from luminaire.ksu.checkpoint import _resolve_component, derive_checkpoint_components
+from luminaire.ksu.runner import finalize_version_display
 from luminaire.ksu.susfs import align_fuse_dirent_hook, align_input_hook, deinline_patch
-from luminaire.ksu.runner import correct_version_display, finalize_version_display, ksu_wire
-from luminaire.patch import gki_defconfig_enable, resolve_versioned_patch, scan_patch_rejects
-from luminaire.proc import LuminaireError, github_summary, group
+from luminaire.patch import resolve_versioned_patch, scan_patch_rejects
+from luminaire.proc import COLOR_RED, COLOR_RESET, LuminaireError, fail, github_summary, group, log, ok
 from luminaire.registry import Features, load_feature_module
 from luminaire.release.telegram import (
     assert_all_variants_staged,
@@ -36,7 +35,16 @@ from luminaire.release.telegram import (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-class FeaturesAndContextTests(unittest.TestCase):
+class _IsolatedEnvCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self._saved_env = os.environ.copy()
+
+    def tearDown(self) -> None:
+        os.environ.clear()
+        os.environ.update(self._saved_env)
+
+
+class FeaturesAndContextTests(_IsolatedEnvCase):
     def test_features_load_and_resolvers(self) -> None:
         features = Features.load(REPO_ROOT)
         self.assertEqual(features.resolve_android_version("6.1"), "android14")
@@ -98,52 +106,49 @@ class FeaturesAndContextTests(unittest.TestCase):
             os.environ["CCACHE_MAXSIZE"] = "900M"
             summary_file = tmp / "summary.md"
             os.environ["GITHUB_STEP_SUMMARY"] = str(summary_file)
+            ctx = BuildContext.from_env(REPO_ROOT)
+            orig_ws = BuildContext.workspace_dir
+            BuildContext.workspace_dir = property(lambda self: tmp / "ws")  # type: ignore[assignment]
             try:
-                ctx = BuildContext.from_env(REPO_ROOT)
-                orig_ws = BuildContext.workspace_dir
-                BuildContext.workspace_dir = property(lambda self: tmp / "ws")  # type: ignore[assignment]
-                try:
-                    ctx.sublevel = "196"
-                    ctx.build_user = "chainonyourdoor"
-                    ctx.build_host = "LuminaireCI"
-                    ctx.localversion = "-android14-11-Luminaire"
-                    ctx.build_timestamp = "Thu Dec 24 00:00:00 UTC 2026"
-                    ctx.compiler_string = "Neutron Clang 20.0.0"
-                    ctx.branding_kleaf_args = ["--noincompatible_strict_action_env"]
-                    ctx.ksu_dir = tmp / "KernelSU"
-                    ctx.applied_patches = ["bore", "bbrv3"]
-                    ctx.applied_addons = ["rkpvb"]
-                    ctx.addon_versions = {"rkpvb": "v1.14.0"}
-                    ctx.expected_configs = {"CONFIG_KSU=y", "CONFIG_RKPVB=y"}
-                    ctx.build_seconds = 125
-                    ctx.zip_path = tmp / "Ak3.zip"
-                    ctx.zip_name = "Ak3.zip"
-                    ctx.save_state()
+                ctx.sublevel = "196"
+                ctx.build_user = "chainonyourdoor"
+                ctx.build_host = "LuminaireCI"
+                ctx.localversion = "-android14-11-Luminaire"
+                ctx.build_timestamp = "Thu Dec 24 00:00:00 UTC 2026"
+                ctx.compiler_string = "Neutron Clang 20.0.0"
+                ctx.branding_kleaf_args = ["--noincompatible_strict_action_env"]
+                ctx.ksu_dir = tmp / "KernelSU"
+                ctx.applied_patches = ["bore", "bbrv3"]
+                ctx.applied_addons = ["rkpvb"]
+                ctx.addon_versions = {"rkpvb": "v1.14.0"}
+                ctx.expected_configs = {"CONFIG_KSU=y", "CONFIG_RKPVB=y"}
+                ctx.build_seconds = 125
+                ctx.zip_path = tmp / "Ak3.zip"
+                ctx.zip_name = "Ak3.zip"
+                ctx.save_state()
 
-                    os.environ.pop("KBUILD_BUILD_USER", None)
-                    os.environ.pop("COMPILER_STRING", None)
-                    restored = BuildContext.load_state(REPO_ROOT)
-                    self.assertEqual(restored.sublevel, "196")
-                    self.assertEqual(restored.compiler_string, "Neutron Clang 20.0.0")
-                    self.assertEqual(restored.applied_patches, ["bore", "bbrv3"])
-                    self.assertEqual(restored.addon_versions, {"rkpvb": "v1.14.0"})
-                    self.assertEqual(restored.expected_configs, {"CONFIG_KSU=y", "CONFIG_RKPVB=y"})
-                    self.assertEqual(restored.build_seconds, 125)
-                    self.assertEqual(restored.zip_name, "Ak3.zip")
-                    self.assertEqual(os.environ.get("KBUILD_BUILD_USER"), "chainonyourdoor")
-                    self.assertEqual(os.environ.get("COMPILER_STRING"), "Neutron Clang 20.0.0")
-                finally:
-                    BuildContext.workspace_dir = orig_ws  # type: ignore[assignment]
-
-                with group("outer"):
-                    with group("inner"):
-                        github_summary("### Test Summary")
-                self.assertIn("### Test Summary", summary_file.read_text(encoding="utf-8"))
+                os.environ.pop("KBUILD_BUILD_USER", None)
+                os.environ.pop("COMPILER_STRING", None)
+                restored = BuildContext.load_state(REPO_ROOT)
+                self.assertEqual(restored.sublevel, "196")
+                self.assertEqual(restored.compiler_string, "Neutron Clang 20.0.0")
+                self.assertEqual(restored.applied_patches, ["bore", "bbrv3"])
+                self.assertEqual(restored.addon_versions, {"rkpvb": "v1.14.0"})
+                self.assertEqual(restored.expected_configs, {"CONFIG_KSU=y", "CONFIG_RKPVB=y"})
+                self.assertEqual(restored.build_seconds, 125)
+                self.assertEqual(restored.zip_name, "Ak3.zip")
+                self.assertEqual(os.environ.get("KBUILD_BUILD_USER"), "chainonyourdoor")
+                self.assertEqual(os.environ.get("COMPILER_STRING"), "Neutron Clang 20.0.0")
             finally:
-                os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                BuildContext.workspace_dir = orig_ws  # type: ignore[assignment]
+
+            with group("outer"):
+                with group("inner"):
+                    github_summary("### Test Summary")
+            self.assertIn("### Test Summary", summary_file.read_text(encoding="utf-8"))
 
 
-class DefconfigAndCorePatchTests(unittest.TestCase):
+class DefconfigAndCorePatchTests(_IsolatedEnvCase):
     def test_kleaf_fragment_no_double_config_prefix(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             tmp = Path(tmp_str)
@@ -216,7 +221,7 @@ class DefconfigAndCorePatchTests(unittest.TestCase):
             self.assertEqual(defcfg.read_text(encoding="utf-8").strip(), 'CONFIG_LOCALVERSION=""')
 
 
-class PatchAndKsuTests(unittest.TestCase):
+class PatchAndKsuTests(_IsolatedEnvCase):
     def test_resolve_versioned_patch_fallback(self) -> None:
         base = REPO_ROOT / "features" / "patches" / "bore" / "patches"
         p612 = resolve_versioned_patch(base, "6.12", "bore-v*.patch")
@@ -294,23 +299,16 @@ class PatchAndKsuTests(unittest.TestCase):
             klog = tmp / "kbuild.log"
             klog.write_text("-- KernelSU version: 32776\n", encoding="utf-8")
 
-            old_env = os.environ.get("GITHUB_ENV")
             os.environ["GITHUB_ENV"] = str(gh_env)
             os.environ["KERNEL_VERSION"] = "6.1"
             os.environ["KERNEL_VARIANT"] = "KSU"
-            try:
-                ctx = BuildContext.from_env(REPO_ROOT)
-                ctx.ksu_tag_name = "v1.0"
-                ctx.ksu_uapi_version = ""
-                ctx.kbuild_log = klog
-                finalize_version_display(ctx)
-                self.assertEqual(ctx.variant_version_display, "v1.0 (32776)")
-                self.assertIn("FINAL_KSU_VERSION_CODE=32776", gh_env.read_text(encoding="utf-8"))
-            finally:
-                if old_env is None:
-                    os.environ.pop("GITHUB_ENV", None)
-                else:
-                    os.environ["GITHUB_ENV"] = old_env
+            ctx = BuildContext.from_env(REPO_ROOT)
+            ctx.ksu_tag_name = "v1.0"
+            ctx.ksu_uapi_version = ""
+            ctx.kbuild_log = klog
+            finalize_version_display(ctx)
+            self.assertEqual(ctx.variant_version_display, "v1.0 (32776)")
+            self.assertIn("FINAL_KSU_VERSION_CODE=32776", gh_env.read_text(encoding="utf-8"))
 
     def test_susfs_input_hook_compat_and_deinline(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
@@ -370,7 +368,7 @@ class PatchAndKsuTests(unittest.TestCase):
             self.assertIn("extern bool susfs_is_fuse_dirent_sus_path", ph_c.read_text(encoding="utf-8"))
 
 
-class VerifyAndTelegramTests(unittest.TestCase):
+class VerifyAndTelegramTests(_IsolatedEnvCase):
     def test_verify_build_pass_and_fail(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             tmp = Path(tmp_str)
@@ -457,5 +455,53 @@ class VerifyAndTelegramTests(unittest.TestCase):
             self.assertEqual(len(specs), 2)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def _iter_tests(suite: unittest.TestSuite) -> list[unittest.TestCase]:
+    cases: list[unittest.TestCase] = []
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            cases.extend(_iter_tests(item))
+        else:
+            cases.append(item)
+    return cases
+
+
+def run_selftest(root: Path | None = None) -> None:
+    global REPO_ROOT
+    if root is not None:
+        REPO_ROOT = root
+
+    loader = unittest.TestLoader()
+    suite = unittest.TestSuite(
+        loader.loadTestsFromTestCase(cls)
+        for cls in (
+            FeaturesAndContextTests,
+            DefconfigAndCorePatchTests,
+            PatchAndKsuTests,
+            VerifyAndTelegramTests,
+        )
+    )
+    cases = _iter_tests(suite)
+    log(f"Luminaire self-test ({len(cases)} checks)")
+
+    start = time.monotonic()
+    failures: list[tuple[str, str]] = []
+    for case in cases:
+        name = case._testMethodName.removeprefix("test_")
+        result = unittest.TestResult()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            case.run(result)
+        if result.wasSuccessful():
+            ok(name)
+        else:
+            print(f"{COLOR_RED}✗{COLOR_RESET} {name}", flush=True)
+            for _, tb in result.failures + result.errors:
+                failures.append((name, tb))
+
+    elapsed = time.monotonic() - start
+    if failures:
+        for name, tb in failures:
+            print(f"\n── {name}\n{tb.rstrip()}", flush=True)
+        fail(f"{len(failures)}/{len(cases)} checks failed ({elapsed:.2f}s)")
+
+    ok(f"{len(cases)}/{len(cases)} checks passed ({elapsed:.2f}s)")

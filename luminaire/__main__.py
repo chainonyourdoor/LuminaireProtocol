@@ -294,6 +294,12 @@ def cmd_post(_args: argparse.Namespace) -> None:
     run_post(_root_dir())
 
 
+def cmd_check(_args: argparse.Namespace) -> None:
+    from luminaire.selftest import run_selftest
+
+    run_selftest(_root_dir())
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="luminaire", description="Luminaire Protocol Build Framework")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -315,6 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     ckpt.set_defaults(func=cmd_checkpoint)
 
     sub.add_parser("post").set_defaults(func=cmd_post)
+    sub.add_parser("check").set_defaults(func=cmd_check)
 
     args = parser.parse_args(argv)
     try:
