@@ -1,5 +1,34 @@
 # Luminaire Protocol
 
+Modular Android GKI kernel build framework powered by a pure-stdlib Python CLI and GitHub Actions.
+
+## Highlights
+
+- **Multi-version GKI:** Supports Linux `5.10`, `5.15`, `6.1`, `6.6`, and `6.12` (Android 12–16).
+- **Dual Build Systems:** Builds with **Kleaf (AOSP)** or **Make** (AOSP, Cirrus, Neutron, WeebX, ZyC Clang) across `NONE`, `THIN`, and `FULL` LTO modes with full KMI and BTF preserved.
+- **Root Solutions:** Integrates KernelSU, KowSU, KernelSU-Next, SukiSU-Nova, BakaSU, FinaSU, MidoriSU (with optional SuSFS), and Vanilla.
+- **Feature-First Architecture:** Self-contained plugins under `features/` and target profiles under `devices/` with automatic registry discovery and zero hardcoded feature lists in the core engine.
+- **Built-In Verification:** Post-build checks validate `kernel.release`, final `.config` options, and `System.map` symbol probes, alongside a local CLI self-test suite.
+
+## Structure
+
+```text
+├── .github/        # Workflows (build, cache keep-alive) and composite actions
+├── luminaire/      # Core Python CLI engine (setup, build, ksu, kernel, release, selftest)
+├── features/       # Self-contained plugins (patches/, addons/, ksu/) with meta.json & README
+├── devices/        # Target device profiles and device-specific patches (duchamp/, onyx/)
+├── kernel/         # Global kernel data (versions.json, luminaire.fragment, kabi/, manifests/)
+└── release/        # Release packaging assets
+```
+
+## Usage
+
+- **CI Build:** Trigger **Luminaire Builder** from the repository **Actions** tab and pick the target device, build system, kernel version, root solutions, addons, and LTO mode.
+- **Self-Test:** Validate manifests, registry discovery, defconfig/branding helpers, and packaging locally:
+  ```bash
+  python3 -m luminaire check
+  ```
+
 ## Credits
 
 - [KernelSU](https://github.com/tiann/KernelSU)
