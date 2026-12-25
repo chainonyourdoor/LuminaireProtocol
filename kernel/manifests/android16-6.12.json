@@ -16,7 +16,9 @@
   },
   "bakasu": {
     "pin": "3048ad8f707e6b72bb9f49da910a1a8e703f085a",
-    "skip": [],
+    "skip": [
+      "4ccbfff022d30158990098e915066f10dc273534"
+    ],
     "version": 35345
   },
   "sukisu": {
