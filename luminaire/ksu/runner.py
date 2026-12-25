@@ -20,16 +20,6 @@ from luminaire.patch import apply_patch
 from luminaire.proc import fail, github_env, group, log, mark_stage_ok, ok, run_split, warn
 from luminaire.registry import load_feature_module
 
-KBUILD_VERSION_LABELS = {
-    "KSU": "KernelSU version",
-    "KOWSU": "KernelSU version",
-    "KSUNEXT": "KernelSU-Next version",
-    "SUKISU": r"SukiSU(?:-Nova)? version",
-    "BAKASU": "BakaSU version code",
-    "FINASU": "KernelSU version",
-}
-
-
 def verify_pinned_ref(label: str, repo_dir: Path, expected: str) -> None:
     if not re.match(r"^[0-9a-f]{7,40}$", expected):
         return
@@ -104,12 +94,12 @@ def ksu_integrate(ctx: BuildContext, name: str, ref: str, key: str, ksu_dir: Pat
     ctx.ksu_dir = ksu_dir
     if ksu_dir.exists():
         shutil.rmtree(ksu_dir)
-    if not mirror_clone(key, ksu_dir, ref):
+    if not mirror_clone(key, ksu_dir, ref, ctx.features):
         fallback = ksu_fall_back_to_pin(ctx, key, ksu_dir)
         if not fallback:
             fail(f"{name}: {ref[:12]} not found on the mirror!")
         ref = fallback
-        if not mirror_clone(key, ksu_dir, ref):
+        if not mirror_clone(key, ksu_dir, ref, ctx.features):
             fail(f"{name}: pin {ref[:12]} not found on the mirror!")
 
     ksu_wire(ctx, ksu_dir)
@@ -144,7 +134,7 @@ def ksu_apply_pinned_commit(ctx: BuildContext, key: str, offset: int, label: str
     if not ref:
         fail(f"{label}: no {key} ref resolved!")
     suffix = "" if offset == 0 else f"~{offset}"
-    patch_text = mirror_commit_patch(key, ref, offset)
+    patch_text = mirror_commit_patch(key, ref, offset, ctx.features)
     if not patch_text.strip():
         fail(f"{label}: failed to read {ref[:12]}{suffix} from the mirror!")
     log(f"{label}: {ref[:12]}{suffix} from mirror")
@@ -158,7 +148,7 @@ def ksu_apply_pinned_commit(ctx: BuildContext, key: str, offset: int, label: str
 
 
 def correct_version_display(ctx: BuildContext) -> None:
-    label_pattern = KBUILD_VERSION_LABELS.get(ctx.kernel_variant, "")
+    label_pattern = str(ctx.features.feature_meta("ksu", ctx.kernel_variant.lower()).get("kbuild_version_label", ""))
     if not label_pattern or not ctx.ksu_tag_name or ctx.kbuild_log is None or not ctx.kbuild_log.is_file():
         return
     text = ctx.kbuild_log.read_text(encoding="utf-8", errors="replace")

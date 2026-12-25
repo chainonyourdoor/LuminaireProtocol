@@ -2,5 +2,14 @@
   "name": "BakaSU",
   "order": 50,
   "versions": ["5.10", "5.15", "6.1", "6.6", "6.12"],
-  "link": "https://t.me/BakaSU_Grp"
+  "link": "https://t.me/BakaSU_Grp",
+  "kbuild_version_label": "BakaSU version code",
+  "mirror": {
+    "repo": "BakaSU",
+    "upstream": "https://github.com/Baka-SU/BakaSU",
+    "branch": "main"
+  },
+  "susfs": {
+    "mode": "builtin"
+  }
 }

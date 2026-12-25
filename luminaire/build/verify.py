@@ -7,12 +7,11 @@
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, log, ok, skip, warn
+from luminaire.proc import fail, ok, skip, warn
 
 
 def _find_kleaf_config(kleaf_out_dir: Path) -> Path | None:
@@ -29,6 +28,18 @@ def _find_kleaf_config(kleaf_out_dir: Path) -> Path | None:
             candidate = child / ".config"
             if candidate.is_file():
                 return candidate
+    return None
+
+
+def _find_kleaf_release(kleaf_out_dir: Path) -> Path | None:
+    candidates = [
+        kleaf_out_dir / "include" / "config" / "kernel.release",
+        kleaf_out_dir.parent / "kernel_aarch64_config" / "out_dir" / "include" / "config" / "kernel.release",
+        kleaf_out_dir / "kernel.release",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
     return None
 
 
@@ -51,7 +62,7 @@ def verify_build(ctx: BuildContext) -> None:
     if ctx.build_system == "KLEAF":
         verify_config = _find_kleaf_config(ctx.kleaf_out_dir)
         verify_sysmap = ctx.kleaf_out_dir / "System.map"
-        release_file: Path | None = None
+        release_file = _find_kleaf_release(ctx.kleaf_out_dir)
     else:
         verify_config = ctx.out_dir / ".config"
         verify_sysmap = ctx.out_dir / "System.map"

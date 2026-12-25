@@ -12,7 +12,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import apply_patch, gki_defconfig_enable, resolve_versioned_patch, scan_patch_rejects
-from luminaire.proc import fail, group, log, skip, warn
+from luminaire.proc import fail, group, skip, warn
 from luminaire.registry import load_feature_module
 
 
@@ -56,14 +56,11 @@ def run_patches(ctx: BuildContext) -> None:
             ctx.applied_patches.append(feature)
 
 
-def _apply_device_patch(ctx: BuildContext, device: str, feature: str, meta: dict) -> None:
+def _apply_device_patch(ctx: BuildContext, device: str, feature: str, meta: dict) -> bool:
     patch_dir = ctx.root_dir / "devices" / device / "patches" / feature
     if meta.get("kleaf_only") and ctx.build_system != "KLEAF":
         skip(f"{feature}: Kleaf-only")
-        return
-    if feature == "banner" and ctx.build_system != "KLEAF":
-        skip("banner: handled by compiler_string core")
-        return
+        return False
 
     patch_files = sorted(patch_dir.glob("*.patch"))
     if not patch_files:
@@ -72,10 +69,9 @@ def _apply_device_patch(ctx: BuildContext, device: str, feature: str, meta: dict
         apply_patch(meta.get("name", feature), pf, ctx.kernel_src, fuzz=0)
 
     configs = list(meta.get("configs", []))
-    if feature == "bypasscharging" and "CONFIG_MCA_BYPASS" not in configs:
-        configs.append("CONFIG_MCA_BYPASS")
     if configs:
         gki_defconfig_enable(ctx, *configs)
+    return True
 
 
 def run_device(ctx: BuildContext) -> None:
@@ -88,14 +84,19 @@ def run_device(ctx: BuildContext) -> None:
         return
     with group(f"Device ({device})"):
         for feature, meta in patches.items():
+            hidden = bool(meta.get("hidden", False))
             versions = meta.get("versions", [])
             if ctx.kernel_version not in versions:
                 skip(f"{feature}: not available for kernel {ctx.kernel_version}")
-                ctx.skipped_patches.append(feature)
+                if not hidden:
+                    ctx.skipped_patches.append(feature)
                 continue
-            _apply_device_patch(ctx, device, feature, meta)
-            if not meta.get("hidden", False):
-                ctx.applied_patches.append(feature)
+            applied = _apply_device_patch(ctx, device, feature, meta)
+            if not hidden:
+                if applied:
+                    ctx.applied_patches.append(feature)
+                else:
+                    ctx.skipped_patches.append(feature)
 
 
 def run_addons(ctx: BuildContext) -> None:

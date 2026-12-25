@@ -203,7 +203,7 @@ def _compile_kleaf(ctx: BuildContext) -> None:
             stderr=subprocess.STDOUT,
         ).returncode
     if probe_rc != 0:
-        warn("config pass reported a defconfig mismatch (expected on first pass) — adopting generated canonical defconfig")
+        log("Config pass reported a defconfig mismatch (expected on first pass) — adopting generated canonical defconfig")
 
     out_root = ctx.kernel_dir / "out"
     canonical = next((p for p in out_root.rglob("defconfig") if p.parent.name == "common"), None) if out_root.is_dir() else None
@@ -232,25 +232,6 @@ def _compile_kleaf(ctx: BuildContext) -> None:
         ctx.build_seconds = int(time.monotonic() - start)
         ok(f"Kleaf build completed in {ctx.build_seconds}s")
         finalize_version_display(ctx)
-
-        log("Diagnostic: inspecting version-string sources...")
-        scm = ctx.kernel_src / ".scmversion"
-        if scm.is_file():
-            log(f"  common/.scmversion exists -> '{scm.read_text(errors='replace').strip()}'")
-        else:
-            log("  common/.scmversion NOT present")
-        for rel_file in ctx.kernel_dir.rglob("kernel.release"):
-            if rel_file.is_file():
-                log(f"  kernel.release @ {rel_file.relative_to(ctx.kernel_dir)} -> {rel_file.read_text(errors='replace').strip()}")
-        for search_root in (ctx.kernel_dir / "bazel-bin", ctx.kernel_dir / "bazel-out"):
-            if not search_root.is_dir():
-                continue
-            for cfg in search_root.rglob("*.config"):
-                if not cfg.is_file():
-                    continue
-                for line in cfg.read_text(encoding="utf-8", errors="replace").splitlines():
-                    if line.startswith("CONFIG_LOCALVERSION="):
-                        log(f"  .config match: {cfg.relative_to(ctx.kernel_dir)}:{line}")
 
     _detect_kleaf_clang(ctx)
 

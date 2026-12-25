@@ -16,21 +16,6 @@ from pathlib import Path
 from luminaire.proc import fail, warn
 from luminaire.registry import Features
 
-VARIANT_DISPLAY_NAMES = {
-    "KSU": "KernelSU",
-    "KOWSU": "KowSU",
-    "KSUNEXT": "KernelSU-Next",
-    "SUKISU": "SukiSU-Nova",
-    "BAKASU": "BakaSU",
-    "FINASU": "FinaSU",
-    "MIDORISU": "MidoriSU",
-    "VANILLA": "Vanilla",
-}
-
-def variant_display_name(variant: str) -> str:
-    return VARIANT_DISPLAY_NAMES.get(variant, variant)
-
-
 def parse_build_system(raw: str) -> tuple[str, str]:
     value = raw.strip() or "Make - Cirrus"
     if value in ("Kleaf - AOSP", "KLEAF"):
@@ -361,7 +346,7 @@ class BuildContext:
         return match.group(1) if match else ""
 
     def variant_summary(self) -> str:
-        summary = variant_display_name(self.kernel_variant)
+        summary = self.features.variant_display_name(self.kernel_variant)
         if self.variant_version_display:
             summary = f"{summary} {self.variant_version_display}"
         if self.susfs_active:

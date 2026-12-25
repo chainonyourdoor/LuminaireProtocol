@@ -14,82 +14,48 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from luminaire.registry import Features
 from luminaire.proc import fail, git, git_quiet, log, ok, retry_rc, run_split, warn
+from luminaire.registry import Features
 
-MIRROR_SOURCE_URL = {
-    "bakasu": "https://github.com/Baka-SU/BakaSU",
-    "sukisu_builtin": "https://git.nya.shirkneko.top:20003/shirkneko/SukiSU",
-    "sukisu": "https://git.nya.shirkneko.top:20003/shirkneko/SukiSU",
-    "ksunext": "https://github.com/pershoot/KernelSU-Next",
-    "kowsu": "https://github.com/KOWX712/KernelSU",
-    "finasu": "https://github.com/LyraVoid/FinaSU",
-    "midorisu": "https://github.com/KOWX712/KernelSU",
-    "midorisu_kow": "https://github.com/midori01/KernelSU",
-    "ksu": "https://github.com/tiann/KernelSU",
-    "susfs_bakasu": "https://gitlab.com/simonpunk/susfs4ksu.git",
-    "susfs_sukisu": "https://gitlab.com/simonpunk/susfs4ksu.git",
-    "susfs_ksunext": "https://gitlab.com/simonpunk/susfs4ksu.git",
-    "susfs_kowsu": "https://gitlab.com/simonpunk/susfs4ksu.git",
-    "susfs_finasu": "https://gitlab.com/simonpunk/susfs4ksu.git",
-    "susfs_midorisu": "https://gitlab.com/simonpunk/susfs4ksu.git",
-    "susfs_ksu": "https://gitlab.com/simonpunk/susfs4ksu.git",
-}
+_DEFAULT_ROOT = Path(__file__).resolve().parent.parent.parent
 
-MIRROR_VERSION_BRANCH = {
-    "sukisu_builtin": "main",
-    "sukisu": "main",
-    "ksunext": "dev",
-    "midorisu_kow": "main",
-}
 
-MIRROR_REPO_NAMES = {
-    "bakasu": "BakaSU",
-    "sukisu_builtin": "SukiSU-Nova",
-    "sukisu": "SukiSU-Nova",
-    "ksunext": "KernelSU-Next",
-    "kowsu": "KowSU",
-    "finasu": "FinaSU",
-    "midorisu": "KowSU",
-    "midorisu_kow": "MidoriSU",
-    "ksu": "KernelSU",
-    "susfs_bakasu": "susfs4ksu",
-    "susfs_sukisu": "susfs4ksu",
-    "susfs_ksunext": "susfs4ksu",
-    "susfs_kowsu": "susfs4ksu",
-    "susfs_finasu": "susfs4ksu",
-    "susfs_midorisu": "susfs4ksu",
-    "susfs_ksu": "susfs4ksu",
-}
+def _resolve_features(features: Features | None = None) -> Features:
+    return features if features is not None else Features.load(_DEFAULT_ROOT)
 
 
 def mirror_owner() -> str:
     return os.environ.get("MIRROR_OWNER", "dikafarabian")
 
 
-def mirror_repo(key: str) -> str:
-    name = MIRROR_REPO_NAMES.get(key, "")
+def mirror_repo(key: str, features: Features | None = None) -> str:
+    entry = _resolve_features(features).mirror_catalog().get(key)
+    name = entry.get("repo", "") if entry else ""
     return f"{mirror_owner()}/{name}" if name else ""
 
 
-def mirror_clone_url(key: str) -> str:
-    repo = mirror_repo(key)
+def mirror_clone_url(key: str, features: Features | None = None) -> str:
+    repo = mirror_repo(key, features)
     return f"https://github.com/{repo}.git" if repo else ""
 
 
 def mirror_source_url(key: str, features: Features | None = None, kernel_version: str = "") -> str:
-    if key.startswith("susfs_") and features is not None and kernel_version:
-        override = features.susfs_repo_override(key.removeprefix("susfs_"), kernel_version)
+    reg = _resolve_features(features)
+    if key.startswith("susfs_") and kernel_version:
+        override = reg.susfs_repo_override(key.removeprefix("susfs_"), kernel_version)
         if override:
             return override
-    return MIRROR_SOURCE_URL.get(key, "")
+    entry = reg.mirror_catalog().get(key)
+    return entry.get("upstream", "") if entry else ""
 
 
 def mirror_susfs_prefix(key: str, features: Features | None = None, kernel_version: str = "") -> str:
     if not key.startswith("susfs_"):
         return ""
-    url = mirror_source_url(key, features, kernel_version)
-    if not url or url == MIRROR_SOURCE_URL.get(key, ""):
+    reg = _resolve_features(features)
+    url = mirror_source_url(key, reg, kernel_version)
+    default_url = reg.mirror_catalog().get(key, {}).get("upstream", "")
+    if not url or url == default_url:
         return ""
     owner = url.removeprefix("https://gitlab.com/").split("/", 1)[0]
     return f"{owner}/"
@@ -99,20 +65,23 @@ def checkpoint_branch() -> str:
     return os.environ.get("CHECKPOINT_BRANCH") or os.environ.get("GITHUB_REF_NAME") or "main"
 
 
-def setup_mirror_auth() -> None:
+def setup_mirror_auth(root_dir: Path | None = None) -> None:
     token = os.environ.get("MIRROR_TOKEN", "").strip()
     if not token:
         fail("mirror access: MIRROR_TOKEN is not set")
 
+    features = Features.load(root_dir or _DEFAULT_ROOT)
+    catalog = features.mirror_catalog()
     auth = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
     print(f"::add-mask::{auth}", flush=True)
 
-    for repo in sorted({mirror_repo(k) for k in MIRROR_REPO_NAMES}):
+    for repo in sorted({mirror_repo(k, features) for k in catalog if mirror_repo(k, features)}):
         git("config", "--global", f"http.https://github.com/{repo}.git.extraheader", f"Authorization: Basic {auth}")
 
-    probe = run_split(["git", "ls-remote", "--heads", mirror_clone_url("ksu")], timeout=60)
+    probe_key = next(iter(features.tokens("ksu")), "ksu")
+    probe = run_split(["git", "ls-remote", "--heads", mirror_clone_url(probe_key, features)], timeout=60)
     if probe.returncode != 0:
-        fail(f"mirror access: {mirror_repo('ksu')} not reachable with the token")
+        fail(f"mirror access: {mirror_repo(probe_key, features)} not reachable with the token")
     ok("mirror access ready")
 
 
@@ -122,10 +91,11 @@ def _version_sort_key(tag: str) -> list[tuple[int, int | str]]:
 
 
 def mirror_head_sha(key: str, branch: str, features: Features | None = None, kernel_version: str = "") -> str:
-    url = mirror_clone_url(key)
+    reg = _resolve_features(features)
+    url = mirror_clone_url(key, reg)
     if not url:
         return ""
-    prefix = mirror_susfs_prefix(key, features, kernel_version)
+    prefix = mirror_susfs_prefix(key, reg, kernel_version)
     proc = run_split(["git", "ls-remote", "--heads", url, f"refs/heads/{prefix}{branch}"], timeout=60)
     if proc.returncode != 0:
         return ""
@@ -136,8 +106,8 @@ def mirror_head_sha(key: str, branch: str, features: Features | None = None, ker
     return ""
 
 
-def mirror_latest_tag(key: str) -> str:
-    url = mirror_clone_url(key)
+def mirror_latest_tag(key: str, features: Features | None = None) -> str:
+    url = mirror_clone_url(key, features)
     if not url:
         return ""
     proc = run_split(["git", "ls-remote", "--tags", url, "refs/tags/v[0-9]*"], timeout=60)
@@ -156,8 +126,8 @@ def mirror_latest_tag(key: str) -> str:
     return sorted(tags, key=_version_sort_key)[-1]
 
 
-def mirror_tag_sha(key: str, tag: str) -> str:
-    url = mirror_clone_url(key)
+def mirror_tag_sha(key: str, tag: str, features: Features | None = None) -> str:
+    url = mirror_clone_url(key, features)
     if not url:
         return ""
     proc = run_split(["git", "ls-remote", "--tags", url, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"], timeout=60)
@@ -171,9 +141,10 @@ def mirror_tag_sha(key: str, tag: str) -> str:
     return sha
 
 
-def mirror_branch_commit_count(key: str) -> str:
-    branch = MIRROR_VERSION_BRANCH.get(key, "")
-    url = mirror_clone_url(key)
+def mirror_branch_commit_count(key: str, features: Features | None = None) -> str:
+    reg = _resolve_features(features)
+    branch = reg.mirror_catalog().get(key, {}).get("version_branch", "")
+    url = mirror_clone_url(key, reg)
     if not branch or not url:
         return ""
     with tempfile.TemporaryDirectory() as tmp_str:
@@ -184,16 +155,18 @@ def mirror_branch_commit_count(key: str) -> str:
         return proc.stdout.strip() if proc.returncode == 0 else ""
 
 
-def mirror_clone(key: str, target_dir: Path, ref: str) -> bool:
+def mirror_clone(key: str, target_dir: Path, ref: str, features: Features | None = None) -> bool:
     if not ref or target_dir.exists():
         return False
-    url = mirror_clone_url(key)
+    reg = _resolve_features(features)
+    url = mirror_clone_url(key, reg)
     if not url:
         return False
 
-    log(f"mirror: cloning {key} from {mirror_repo(key)}...")
+    repo = mirror_repo(key, reg)
+    log(f"mirror: cloning {key} from {repo}...")
     if not retry_rc(3, lambda: git_quiet("clone", "-q", "--no-checkout", url, str(target_dir))):
-        warn(f"mirror: {key} — {mirror_repo(key)} not reachable")
+        warn(f"mirror: {key} — {repo} not reachable")
         shutil.rmtree(target_dir, ignore_errors=True)
         return False
 
@@ -201,7 +174,7 @@ def mirror_clone(key: str, target_dir: Path, ref: str) -> bool:
         fetched = run_split(["git", "-C", str(target_dir), "fetch", "-q", "origin", f"refs/pins/{ref[:12]}"])
         checked = run_split(["git", "-C", str(target_dir), "checkout", "-q", ref]) if fetched.returncode == 0 else fetched
         if checked.returncode != 0:
-            warn(f"mirror: {key} — ref {ref[:12]} not found on {mirror_repo(key)}")
+            warn(f"mirror: {key} — ref {ref[:12]} not found on {repo}")
             shutil.rmtree(target_dir, ignore_errors=True)
             return False
 
@@ -209,8 +182,8 @@ def mirror_clone(key: str, target_dir: Path, ref: str) -> bool:
     return True
 
 
-def mirror_commit_patch(key: str, ref: str, offset: int = 0) -> str:
-    url = mirror_clone_url(key)
+def mirror_commit_patch(key: str, ref: str, offset: int = 0, features: Features | None = None) -> str:
+    url = mirror_clone_url(key, features)
     if not url:
         return ""
     rev = ref if offset == 0 else f"{ref}~{offset}"

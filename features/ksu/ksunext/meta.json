@@ -2,8 +2,19 @@
   "name": "KernelSU-Next",
   "order": 30,
   "versions": ["5.10", "5.15", "6.1", "6.6", "6.12"],
-  "susfs_repo": {
-    "6.1": "https://gitlab.com/pershoot/susfs4ksu.git"
+  "link": "https://t.me/ksunext_ci",
+  "kbuild_version_label": "KernelSU-Next version",
+  "mirror": {
+    "repo": "KernelSU-Next",
+    "upstream": "https://github.com/pershoot/KernelSU-Next",
+    "branch": "dev-susfs",
+    "version_branch": "dev"
   },
-  "link": "https://t.me/ksunext_ci"
+  "susfs": {
+    "mode": "builtin",
+    "branch_suffix": "-dev",
+    "repo_override": {
+      "6.1": "https://gitlab.com/pershoot/susfs4ksu.git"
+    }
+  }
 }

@@ -2,5 +2,15 @@
   "name": "FinaSU",
   "order": 60,
   "versions": ["5.10", "5.15", "6.1", "6.6", "6.12"],
-  "link": "https://t.me/FinaSU"
+  "link": "https://t.me/FinaSU",
+  "kbuild_version_label": "KernelSU version",
+  "mirror": {
+    "repo": "FinaSU",
+    "upstream": "https://github.com/LyraVoid/FinaSU",
+    "branch": "dev"
+  },
+  "susfs": {
+    "mode": "builtin",
+    "inline_kconfig": "CONFIG_KSU_HOOK_SUSFS_INLINE"
+  }
 }

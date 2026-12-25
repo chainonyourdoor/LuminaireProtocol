@@ -17,15 +17,13 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from luminaire.context import BuildContext, variant_display_name
-from luminaire.proc import fail, github_summary, log, ok, run_split, warn
+from luminaire.context import BuildContext
+from luminaire.proc import fail, github_summary, log, ok, run_split, skip, warn
 from luminaire.registry import KERNEL_SOURCE_OWNER, Features, kernel_source_repo
 
 RICH_LIMIT = 32768
 META_NAME = "luminaire.json"
 BANNER_PATTERNS = ("*.png", "*.jpg", "*.jpeg")
-
-VARIANT_ORDER = ["KSU", "KOWSU", "KSUNEXT", "SUKISU", "BAKASU", "FINASU", "MIDORISU", "VANILLA"]
 
 FRAGMENT_FEATURES: dict[str, list[Any]] = {
     "Filesystem": [
@@ -44,7 +42,7 @@ FRAGMENT_FEATURES: dict[str, list[Any]] = {
         "I/O Scheduler (MQ-Deadline, Kyber)",
     ],
     "Network": [
-        ("TCP Congestion Control", ["BBR", "BIC", "CUBIC", "Westwood", "HTCP"]),
+        ("TCP Congestion Control", ["BBR", "BIC", "Vegas", "CUBIC", "Westwood", "HTCP"]),
         ("Network Schedulers", ["FQ", "FQ_CoDel", "CAKE", "PIE", "FQ-PIE"]),
         "IP Set",
         "IPv6 NAT",
@@ -100,7 +98,7 @@ def _lookup_version(raw: str, token: str) -> str:
 
 def stage_post(ctx: BuildContext) -> None:
     if ctx.dry_run:
-        log("Skipping post staging: Dry Run mode (pipeline test only)")
+        skip("Skipping post staging: Dry Run mode (pipeline test only)")
         return
     if ctx.zip_path is None or not ctx.zip_path.is_file():
         warn(f"Skipping post staging: ZIP_PATH not set or file missing (ZIP_PATH='{ctx.zip_path}')")
@@ -136,15 +134,16 @@ def stage_post(ctx: BuildContext) -> None:
     ok(f"Post stage ready: {ctx.zip_name} ({ctx.variant_key})")
 
 
-def variant_sort_key(key: str) -> int:
+def variant_sort_key(key: str, order: list[str]) -> int:
     base = key.removesuffix("_SUSFS")
     try:
-        return VARIANT_ORDER.index(base)
+        return order.index(base)
     except ValueError:
-        return len(VARIANT_ORDER)
+        return len(order)
 
 
-def load_metas(stage_dir: Path) -> list[dict[str, Any]]:
+def load_metas(stage_dir: Path, features: Features | None = None) -> list[dict[str, Any]]:
+    order = features.variant_order() if features is not None else []
     metas: list[dict[str, Any]] = []
     for path in sorted(stage_dir.rglob("*.zip")):
         if not path.is_file():
@@ -156,7 +155,7 @@ def load_metas(stage_dir: Path) -> list[dict[str, Any]]:
         meta["zip_path"] = str(path)
         meta["zip_name"] = path.name
         metas.append(meta)
-    metas.sort(key=lambda m: (variant_sort_key(m["variant"]), m["variant"]))
+    metas.sort(key=lambda m: (variant_sort_key(m["variant"], order), m["variant"]))
     return metas
 
 
@@ -316,15 +315,20 @@ def _addon_table(env: dict[str, str], features: Features, links: dict[str, Any],
             status = _chip("Disable", "danger")
         return (name, status)
 
-    toggle_order = features.toggle_addon_order()
-    rows = [("SuSFS", susfs_cell)]
-    if "rkpvb" in toggle_order:
-        rows.append(_toggle_row("rkpvb"))
-    rows.append(("Mountless Engine", engine_cell))
-    for token in toggle_order:
-        if token == "rkpvb":
+    patch_listed = set(features.patch_listed_addons())
+    rows: list[tuple[str, str]] = [("SuSFS", susfs_cell)]
+    mountless_emitted = False
+    for token in features.tokens("addons"):
+        if token in patch_listed:
+            continue
+        if token in mountless_set:
+            if not mountless_emitted:
+                rows.append(("Mountless Engine", engine_cell))
+                mountless_emitted = True
             continue
         rows.append(_toggle_row(token))
+    if not mountless_emitted:
+        rows.append(("Mountless Engine", engine_cell))
 
     body = "".join(f"<tr><td>{html_cell(k)}</td><td>{v}</td></tr>" for k, v in rows)
     return f"<table bordered>{body}</table>"
@@ -430,7 +434,7 @@ def build_post_payload(
     blocks_list: list[str] = []
     for idx, meta in enumerate(metas, 1):
         base = meta["variant"].removesuffix("_SUSFS")
-        title = " ".join(p for p in (variant_display_name(base), meta.get("variant_version", "")) if p)
+        title = " ".join(p for p in (features.variant_display_name(base), meta.get("variant_version", "")) if p)
         url = links.get("variants", {}).get(base, "")
         blocks_list.append("\n".join([_variant_header(title, url), "", f"![](tg://document?id=zip{idx})", ""]))
     variants_block = "\n".join(blocks_list)
@@ -511,7 +515,7 @@ def _telegram_api_call(
             if attempt < max_retries:
                 retry_after = parsed.get("parameters", {}).get("retry_after")
                 sleep_secs = int(retry_after) if isinstance(retry_after, (int, float)) and retry_after > 0 else (2 ** attempt)
-                log(f"⏳ Retrying in {sleep_secs}s...")
+                log(f"Retrying in {sleep_secs}s...")
                 time.sleep(sleep_secs)
 
         fail(f"{label} failed after {max_retries} attempts")
@@ -539,7 +543,9 @@ def run_post(root_dir: Path) -> None:
     if not stage_dir.is_dir():
         warn(f"Skipping post: no staged variants in {stage_dir}")
         return
-    metas = load_metas(stage_dir)
+
+    features = Features.load(root_dir)
+    metas = load_metas(stage_dir, features)
     if not metas:
         warn(f"Skipping post: no staged variants in {stage_dir}")
         return
@@ -548,7 +554,6 @@ def run_post(root_dir: Path) -> None:
     if run_mode not in ("BUILD", "RELEASE"):
         fail(f"Telegram: unknown RUN_MODE '{run_mode}' — expected Build or Release")
 
-    features = Features.load(root_dir)
     links = features.telegram_links()
     delivery = os.environ.get("DELIVERY_TARGET", "Community").strip()
     api_base = os.environ.get("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")

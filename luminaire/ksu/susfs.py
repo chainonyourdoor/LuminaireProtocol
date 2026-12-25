@@ -18,10 +18,6 @@ from luminaire.ksu.runner import ksu_apply_pinned_commit, ksu_fall_back_to_pin
 from luminaire.patch import apply_patch, gki_defconfig_enable, patch_is_applied
 from luminaire.proc import fail, git_quiet, log, ok, retry_rc, skip, warn
 
-SUSFS_KSU_ENABLE_VARIANTS = {"KSU", "KOWSU"}
-SUSFS_DEINLINED_VARIANTS = {"MIDORISU"}
-
-HOOK_PATTERN = re.compile(r"\b(ksu_handle_\w+|ksu_hook_\w+)\b")
 INPUT_HOOK_SYMBOL = "ksu_stop_input_hook_runtime"
 INPUT_HOOK_DEF = re.compile(
     rf"^[ \t]*(?:(?:extern|static)[ \t]+)?(?:inline[ \t]+)?void[ \t]+{INPUT_HOOK_SYMBOL}[ \t]*\(",
@@ -229,7 +225,7 @@ def align_input_hook(ksu_dir: Path) -> None:
     sources = [*kernel_dir.rglob("*.c"), *kernel_dir.rglob("*.h")]
     contents = {p: p.read_text(encoding="utf-8", errors="replace") for p in sources}
     if any(INPUT_HOOK_DEF.search(text) for text in contents.values()):
-        log("KernelSU still declares the input hook stop helper, skipping.")
+        skip("KernelSU still declares the input hook stop helper")
         return
     replaced = 0
     for path, text in contents.items():
@@ -240,7 +236,7 @@ def align_input_hook(ksu_dir: Path) -> None:
     if replaced:
         log(f"Input hook stop helper removed by SuSFS, {replaced} call(s) neutralised.")
     else:
-        log("No calls to the input hook stop helper, skipping.")
+        skip("No calls to the input hook stop helper")
 
 
 def _remove_blk_include_if_needed(ctx: BuildContext, kernel_patch: Path) -> bool:
@@ -306,21 +302,26 @@ def _after_ksu_enable_quirks(ctx: BuildContext, ksu_dir: Path) -> None:
 
 def apply_susfs(ctx: BuildContext) -> None:
     ksu_dir = ctx.ksu_dir or (ctx.kernel_src / "KernelSU")
-    susfs_dir = Path("/tmp/susfs4ksu")
-    susfs_key = f"susfs_{ctx.kernel_variant.lower()}"
-    susfs_ref = os.environ.get(f"SUSFS_{ctx.kernel_variant}_REF", "")
-    susfs_branch = f"gki-{ctx.android_version}-{ctx.kernel_version}"
-    if ctx.kernel_variant == "KSUNEXT":
-        susfs_branch += "-dev"
+    token = ctx.kernel_variant.lower()
+    meta = ctx.features.feature_meta("ksu", token)
+    susfs_cfg = meta.get("susfs", {})
+    susfs_mode = str(susfs_cfg.get("mode", "builtin"))
+    branch_suffix = str(susfs_cfg.get("branch_suffix", ""))
+    inline_kconfig = str(susfs_cfg.get("inline_kconfig", ""))
 
-    if ctx.kernel_variant == "SUKISU" and not susfs_ref:
-        warn("SuSFS+SukiSU: no pin resolved — build will likely fail")
+    susfs_dir = Path("/tmp/susfs4ksu")
+    susfs_key = f"susfs_{token}"
+    susfs_ref = os.environ.get(f"SUSFS_{ctx.kernel_variant}_REF", "")
+    susfs_branch = f"gki-{ctx.android_version}-{ctx.kernel_version}{branch_suffix}"
+
+    if meta.get("mirror", {}).get("susfs_key") and not susfs_ref:
+        warn(f"SuSFS+{meta.get('name', ctx.kernel_variant)}: no pin resolved — build will likely fail")
 
     shutil.rmtree(susfs_dir, ignore_errors=True)
     if susfs_ref:
-        if not mirror_clone(susfs_key, susfs_dir, susfs_ref):
+        if not mirror_clone(susfs_key, susfs_dir, susfs_ref, ctx.features):
             fallback = ksu_fall_back_to_pin(ctx, susfs_key, susfs_dir)
-            if not fallback or not mirror_clone(susfs_key, susfs_dir, fallback):
+            if not fallback or not mirror_clone(susfs_key, susfs_dir, fallback, ctx.features):
                 fail(f"SuSFS: {susfs_ref} not found on the mirror!")
     else:
         log(f"Cloning SuSFS ({susfs_branch}) from the mirror...")
@@ -328,7 +329,7 @@ def apply_susfs(ctx: BuildContext) -> None:
         if not retry_rc(
             3,
             lambda: git_quiet(
-                "clone", "-q", "--depth=1", "-b", f"{prefix}{susfs_branch}", mirror_clone_url(susfs_key), str(susfs_dir)
+                "clone", "-q", "--depth=1", "-b", f"{prefix}{susfs_branch}", mirror_clone_url(susfs_key, ctx.features), str(susfs_dir)
             ),
         ):
             fail("SuSFS clone failed after 3 attempts!")
@@ -342,7 +343,7 @@ def apply_susfs(ctx: BuildContext) -> None:
 
         log("Applying SuSFS kernel patch...")
         kernel_patch = susfs_dir / "kernel_patches" / f"50_add_susfs_in_gki-{ctx.android_version}-{ctx.kernel_version}.patch"
-        deinlined = ctx.kernel_variant in SUSFS_DEINLINED_VARIANTS
+        deinlined = susfs_mode == "deinlined"
         if deinlined:
             deinlined_patch = susfs_dir / "kernel_patches" / "deinlined.patch"
             deinline_patch(kernel_patch, deinlined_patch)
@@ -357,10 +358,11 @@ def apply_susfs(ctx: BuildContext) -> None:
                 _restore_blk_include(ctx)
 
         if deinlined:
-            ksu_apply_pinned_commit(ctx, f"{ctx.kernel_variant.lower()}_kow", 0, f"SuSFS de-inlined ({ctx.kernel_variant})")
+            extras_key = str(meta.get("extras", {}).get("key", f"{token}_kow"))
+            ksu_apply_pinned_commit(ctx, extras_key, 0, f"SuSFS de-inlined ({ctx.kernel_variant})")
             _after_ksu_enable_quirks(ctx, ksu_dir)
-        elif ctx.kernel_variant in SUSFS_KSU_ENABLE_VARIANTS:
-            local_enable = ctx.features.feature_dir("ksu", ctx.kernel_variant.lower()) / "patches" / f"10_enable_susfs_for_{ctx.kernel_variant.lower()}.patch"
+        elif susfs_mode == "enable_patch":
+            local_enable = ctx.features.feature_dir("ksu", token) / "patches" / f"10_enable_susfs_for_{token}.patch"
             ksu_patch = local_enable if local_enable.is_file() else (susfs_dir / "kernel_patches" / "KernelSU" / "10_enable_susfs_for_ksu.patch")
             apply_patch(f"SuSFS 10_enable ({ctx.kernel_variant})", ksu_patch, ksu_dir, fuzz=3)
             _after_ksu_enable_quirks(ctx, ksu_dir)
@@ -396,11 +398,12 @@ def apply_susfs(ctx: BuildContext) -> None:
     else:
         warn(f"SuSFS: {ctx.kernel_variant} has no priority uid filter support — 9/10 features")
 
-    if ctx.kernel_variant == "FINASU":
-        if re.search(r"^config KSU_HOOK_SUSFS_INLINE$", kc_text, re.M):
-            gki_defconfig_enable(ctx, "CONFIG_KSU_HOOK_SUSFS_INLINE")
-            ok("FinaSU hook backend: SuSFS inline")
+    if inline_kconfig:
+        sym = inline_kconfig.removeprefix("CONFIG_")
+        if re.search(rf"^config {re.escape(sym)}$", kc_text, re.M):
+            gki_defconfig_enable(ctx, inline_kconfig)
+            ok(f"{meta.get('name', ctx.kernel_variant)} hook backend: SuSFS inline")
         else:
-            warn("SuSFS: FinaSU has no inline hook backend — staying on tracepoint")
+            warn(f"SuSFS: {meta.get('name', ctx.kernel_variant)} has no inline hook backend — staying on tracepoint")
 
     ok("SuSFS integrated")

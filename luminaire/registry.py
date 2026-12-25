@@ -18,6 +18,8 @@ from typing import Any
 from luminaire.proc import fail, run_split
 
 KERNEL_SOURCE_OWNER = "chainonyourdoor"
+SUSFS_MIRROR_REPO = "susfs4ksu"
+SUSFS_UPSTREAM_URL = "https://gitlab.com/simonpunk/susfs4ksu.git"
 
 
 def _discover_category(root_dir: Path, kind: str) -> dict[str, dict[str, Any]]:
@@ -148,9 +150,49 @@ class Features:
         return (
             self.data.get("ksu", {})
             .get(variant_lower, {})
-            .get("susfs_repo", {})
+            .get("susfs", {})
+            .get("repo_override", {})
             .get(kernel_version, "")
         )
+
+    def variant_display_name(self, variant: str) -> str:
+        upper = variant.upper()
+        if upper == "VANILLA":
+            return "Vanilla"
+        entry = self.data.get("ksu", {}).get(variant.lower())
+        if entry and entry.get("name"):
+            return str(entry["name"])
+        return variant
+
+    def variant_order(self) -> list[str]:
+        return [token.upper() for token in self.tokens("ksu")] + ["VANILLA"]
+
+    def mirror_catalog(self) -> dict[str, dict[str, str]]:
+        catalog: dict[str, dict[str, str]] = {}
+        for token, meta in self.data.get("ksu", {}).items():
+            mirror = meta.get("mirror", {})
+            repo = str(mirror.get("repo", ""))
+            upstream = str(mirror.get("upstream", ""))
+            version_branch = str(mirror.get("version_branch", ""))
+            if repo:
+                entry = {"repo": repo, "upstream": upstream, "version_branch": version_branch}
+                catalog[token] = entry
+                susfs_key = str(mirror.get("susfs_key", ""))
+                if susfs_key:
+                    catalog[susfs_key] = dict(entry)
+            extras = meta.get("extras", {})
+            if isinstance(extras, dict) and extras.get("key") and extras.get("repo"):
+                catalog[str(extras["key"])] = {
+                    "repo": str(extras["repo"]),
+                    "upstream": str(extras.get("upstream", "")),
+                    "version_branch": str(extras.get("version_branch", "")),
+                }
+            catalog[f"susfs_{token}"] = {
+                "repo": SUSFS_MIRROR_REPO,
+                "upstream": SUSFS_UPSTREAM_URL,
+                "version_branch": "",
+            }
+        return catalog
 
     def mountless_tokens(self) -> tuple[str, ...]:
         return tuple(k for k, d in self.data.get("addons", {}).items() if d.get("mountless"))
@@ -173,10 +215,6 @@ class Features:
 
     def patch_order(self) -> list[str]:
         return list(self.data.get("patches", {}).keys()) + list(self.device_patches().keys())
-
-    def toggle_addon_order(self) -> list[str]:
-        excluded = set(self.mountless_tokens()) | set(self.patch_listed_addons())
-        return [t for t in self.tokens("addons") if t not in excluded]
 
     def probes(self) -> dict[str, str | list[str]]:
         out: dict[str, str | list[str]] = {}
@@ -201,9 +239,6 @@ class Features:
             else:
                 addons[token] = meta["link"]
         return {"variants": variants, "mountless": mountless, "addons": addons}
-
-
-Registry = Features
 
 
 def kernel_source_repo(kernel_version: str) -> str:

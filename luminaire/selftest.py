@@ -15,11 +15,12 @@ from pathlib import Path
 
 from luminaire.build.branding import _ensure_scmversion_support, _set_defconfig_localversion
 from luminaire.build.compile import build_kleaf_args
-from luminaire.build.defconfig import apply_fragment_to_defconfig, extract_default_lsm
-from luminaire.build.verify import _find_kleaf_config, verify_build
+from luminaire.build.defconfig import apply_defconfig_kleaf, apply_fragment_to_defconfig, extract_default_lsm
+from luminaire.build.verify import _find_kleaf_config, _find_kleaf_release, verify_build
 from luminaire.context import BuildContext, parse_build_system
 from luminaire.kernel.core import patch_mkcompile_h, patch_module_bypass, patch_openssl3_compat
-from luminaire.ksu.checkpoint import _resolve_component, derive_checkpoint_components
+from luminaire.ksu.checkpoint import _component_label, _resolve_component, derive_checkpoint_components
+from luminaire.ksu.mirrors import mirror_repo, mirror_source_url, mirror_susfs_prefix
 from luminaire.ksu.runner import finalize_version_display
 from luminaire.ksu.susfs import align_fuse_dirent_hook, align_input_hook, deinline_patch
 from luminaire.patch import resolve_versioned_patch, scan_patch_rejects
@@ -69,6 +70,8 @@ class FeaturesAndContextTests(_IsolatedEnvCase):
         self.assertEqual(onyx.device_name, "onyx")
         self.assertEqual(onyx.resolve_kernel_version("Auto"), "6.6")
         self.assertIn("icc_crc", onyx.device_patches())
+        self.assertTrue(onyx.device_patches()["banner"].get("kleaf_only"))
+        self.assertIn("CONFIG_MCA_BYPASS", onyx.device_patches()["bypasscharging"].get("configs", []))
 
     def test_parse_build_system(self) -> None:
         self.assertEqual(parse_build_system("Kleaf - AOSP"), ("KLEAF", "aosp"))
@@ -220,6 +223,26 @@ class DefconfigAndCorePatchTests(_IsolatedEnvCase):
             _set_defconfig_localversion(defcfg, "")
             self.assertEqual(defcfg.read_text(encoding="utf-8").strip(), 'CONFIG_LOCALVERSION=""')
 
+    def test_kleaf_full_lto_disables_zstd_debug_info(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            os.environ["KERNEL_VERSION"] = "6.6"
+            os.environ["KERNEL_VARIANT"] = "VANILLA"
+            os.environ["BUILD_SYSTEM"] = "Kleaf - AOSP"
+            os.environ["LTO_MODE"] = "FULL"
+            ctx = BuildContext.from_env(REPO_ROOT)
+            defcfg = tmp / "gki_defconfig"
+            defcfg.write_text("CONFIG_DEBUG_INFO_COMPRESSED_ZSTD=y\n", encoding="utf-8")
+            orig_prop = BuildContext.defconfig_path
+            BuildContext.defconfig_path = property(lambda self: defcfg)  # type: ignore[assignment]
+            try:
+                apply_defconfig_kleaf(ctx)
+            finally:
+                BuildContext.defconfig_path = orig_prop  # type: ignore[assignment]
+            lines = defcfg.read_text(encoding="utf-8").splitlines()
+            self.assertIn("# CONFIG_DEBUG_INFO_COMPRESSED_ZSTD is not set", lines)
+            self.assertIn("CONFIG_DEBUG_INFO_COMPRESSED_NONE=y", lines)
+
 
 class PatchAndKsuTests(_IsolatedEnvCase):
     def test_resolve_versioned_patch_fallback(self) -> None:
@@ -282,9 +305,30 @@ class PatchAndKsuTests(_IsolatedEnvCase):
                 scan_patch_rejects(src)
 
     def test_checkpoint_components_and_resolution(self) -> None:
-        self.assertEqual(derive_checkpoint_components("SUKISU", True), ["sukisu_builtin", "susfs_sukisu"])
-        self.assertEqual(derive_checkpoint_components("SUKISU", False), ["sukisu"])
-        self.assertEqual(derive_checkpoint_components("MIDORISU", True), ["midorisu", "susfs_midorisu", "midorisu_kow"])
+        features = Features.load(REPO_ROOT)
+        self.assertEqual(
+            features.variant_order(),
+            ["KSU", "KOWSU", "KSUNEXT", "SUKISU", "BAKASU", "FINASU", "MIDORISU", "VANILLA"],
+        )
+        self.assertEqual(features.variant_display_name("SUKISU"), "SukiSU-Nova")
+        self.assertEqual(features.variant_display_name("VANILLA"), "Vanilla")
+
+        catalog = features.mirror_catalog()
+        self.assertEqual(len(catalog), 16)
+        self.assertEqual(mirror_repo("ksu", features), "dikafarabian/KernelSU")
+        self.assertEqual(mirror_repo("midorisu_kow", features), "dikafarabian/MidoriSU")
+        self.assertEqual(mirror_repo("susfs_ksunext", features), "dikafarabian/susfs4ksu")
+        self.assertEqual(mirror_source_url("susfs_ksunext", features, "6.1"), "https://gitlab.com/pershoot/susfs4ksu.git")
+        self.assertEqual(mirror_susfs_prefix("susfs_ksunext", features, "6.1"), "pershoot/")
+        self.assertEqual(mirror_susfs_prefix("susfs_ksunext", features, "6.6"), "")
+
+        self.assertEqual(derive_checkpoint_components("KSU", True, features), ["ksu", "susfs_ksu"])
+        self.assertEqual(derive_checkpoint_components("SUKISU", True, features), ["sukisu_builtin", "susfs_sukisu"])
+        self.assertEqual(derive_checkpoint_components("SUKISU", False, features), ["sukisu"])
+        self.assertEqual(derive_checkpoint_components("MIDORISU", True, features), ["midorisu", "susfs_midorisu", "midorisu_kow"])
+        self.assertEqual(_component_label("sukisu_builtin", features), "SukiSU-Nova (builtin)")
+        self.assertEqual(_component_label("midorisu_kow", features), "MidoriSU (extras)")
+        self.assertEqual(_component_label("susfs_finasu", features), "SuSFS (FinaSU)")
 
         manifest = {"ksu": {"pin": "aaaa1111", "skip": ["bbbb2222"]}}
         self.assertEqual(_resolve_component(manifest, "ksu", "KSU", "cccc3333", "Release"), ("aaaa1111", False))
@@ -409,6 +453,10 @@ class VerifyAndTelegramTests(_IsolatedEnvCase):
             kleaf_cfg.parent.mkdir(parents=True)
             kleaf_cfg.write_text("CONFIG_DEBUG_INFO_BTF=y\n", encoding="utf-8")
             self.assertEqual(_find_kleaf_config(kleaf_out), kleaf_cfg)
+            kleaf_rel = kleaf_common / "kernel_aarch64_config" / "out_dir" / "include" / "config" / "kernel.release"
+            kleaf_rel.parent.mkdir(parents=True)
+            kleaf_rel.write_text("6.1.195-android14-11-Luminaire\n", encoding="utf-8")
+            self.assertEqual(_find_kleaf_release(kleaf_out), kleaf_rel)
 
     def test_telegram_payload_recursive_and_escaping(self) -> None:
         features = Features.load(REPO_ROOT)
@@ -438,7 +486,7 @@ class VerifyAndTelegramTests(_IsolatedEnvCase):
             with zipfile.ZipFile(zip_file, "w") as zf:
                 zf.writestr("luminaire.json", json.dumps(meta))
 
-            metas = load_metas(Path(tmp_str))
+            metas = load_metas(Path(tmp_str), features)
             self.assertEqual(len(metas), 1)
             expected = json.dumps({"include": [{"kernel_variant": "KSU", "susfs": True}]})
             assert_all_variants_staged(metas, expected)
@@ -452,6 +500,7 @@ class VerifyAndTelegramTests(_IsolatedEnvCase):
             md = payload["markdown"]
             self.assertLess(md.index("<td>SuSFS</td>"), md.index("<td>RKP Boot State Green</td>"))
             self.assertLess(md.index("<td>RKP Boot State Green</td>"), md.index("<td>Mountless Engine</td>"))
+            self.assertLess(md.index("<td>Mountless Engine</td>"), md.index("<td>Droidspaces</td>"))
             self.assertEqual(len(specs), 2)
 
 

@@ -132,10 +132,9 @@ def _stage_package(ctx: BuildContext) -> None:
 
 def _stage_summary(ctx: BuildContext, status: str) -> None:
     if ctx.build_system != "KLEAF":
-        ccache_bin = ctx.home / "ccache-bin" / "ccache"
-        if ccache_bin.is_file():
+        if ctx.tool_ccache_bin.is_file():
             with group("ccache Stats"):
-                proc = run_split([str(ccache_bin), "--show-stats"])
+                proc = run_split([str(ctx.tool_ccache_bin), "--show-stats"])
                 if proc.stdout:
                     print(proc.stdout.rstrip(), flush=True)
 
@@ -274,7 +273,7 @@ def cmd_build(_args: argparse.Namespace) -> None:
 
 
 def cmd_mirror_auth(_args: argparse.Namespace) -> None:
-    setup_mirror_auth()
+    setup_mirror_auth(_root_dir())
 
 
 def cmd_scout(_args: argparse.Namespace) -> None:
@@ -282,12 +281,13 @@ def cmd_scout(_args: argparse.Namespace) -> None:
 
 
 def cmd_checkpoint(args: argparse.Namespace) -> None:
+    root = _root_dir()
     components = list(args.components)
     if not components:
         variant = os.environ.get("KERNEL_VARIANT", "").strip().upper()
         susfs_enabled = os.environ.get("SUSFS_ENABLED", "false").lower() == "true"
-        components = derive_checkpoint_components(variant, susfs_enabled)
-    run_checkpoint_engine(_root_dir(), args.outcome, components)
+        components = derive_checkpoint_components(variant, susfs_enabled, Features.load(root))
+    run_checkpoint_engine(root, args.outcome, components)
 
 
 def cmd_post(_args: argparse.Namespace) -> None:

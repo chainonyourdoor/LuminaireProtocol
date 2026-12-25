@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import download_file, fail, group, log, ok, run_split, skip, warn
+from luminaire.proc import download_file, fail, group, ok, run_split, skip, warn
 
 OPENSSL3_ANCHOR = "#ifdef USE_PKCS11_ENGINE\nstatic const char *key_pass;\n#endif"
 OPENSSL3_DEFINE_BLOCK = (
@@ -309,7 +309,7 @@ def run_core(ctx: BuildContext) -> None:
     with group("Core"):
         for feature in ctx.features.tokens("core"):
             if ctx.features.device_disables("core", feature):
-                log(f"Core feature '{feature}' is disabled for this device — skipping")
+                skip(f"core/{feature}: disabled for {ctx.features.device_name}")
                 continue
             handler = CORE_HANDLERS.get(feature)
             if handler is None:

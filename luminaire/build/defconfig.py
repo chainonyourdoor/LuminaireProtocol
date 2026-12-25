@@ -121,6 +121,24 @@ def apply_defconfig_kleaf(ctx: BuildContext) -> None:
     apply_fragment_to_defconfig(ctx.defconfig_path, fragment)
     ok("Fragment applied")
 
+    if ctx.lto_mode == "FULL":
+        lines = [
+            line
+            for line in ctx.defconfig_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            if not (
+                line.startswith("CONFIG_DEBUG_INFO_COMPRESSED_ZSTD=")
+                or line == "# CONFIG_DEBUG_INFO_COMPRESSED_ZSTD is not set"
+                or line.startswith("CONFIG_DEBUG_INFO_COMPRESSED_NONE=")
+                or line == "# CONFIG_DEBUG_INFO_COMPRESSED_NONE is not set"
+            )
+        ]
+        lines.extend([
+            "# CONFIG_DEBUG_INFO_COMPRESSED_ZSTD is not set",
+            "CONFIG_DEBUG_INFO_COMPRESSED_NONE=y",
+        ])
+        ctx.defconfig_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        ok("LTO: FULL (uncompressed debug info)")
+
     if not ctx.bbg_enabled:
         return
 

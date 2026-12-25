@@ -10,11 +10,13 @@
     "bypasscharging": {
       "name": "Bypass Charging",
       "versions": ["6.6"],
+      "configs": ["CONFIG_MCA_BYPASS"],
       "hidden": true
     },
     "banner": {
       "name": "Linker Banner",
       "versions": ["6.6"],
+      "kleaf_only": true,
       "hidden": true
     }
   }

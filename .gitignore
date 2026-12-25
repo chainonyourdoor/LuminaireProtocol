@@ -1,5 +1,6 @@
 workspace/
 out/
+post-stage/
 
 /clang/
 ccache-bin/

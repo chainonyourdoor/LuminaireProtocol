@@ -35,6 +35,7 @@ def apply(ctx: BuildContext, feature_dir: Path) -> None:
             "CONFIG_CLEAN_MIN_RATIO=5",
         ])
         ctx.defconfig_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        ctx.expected_configs.add("CONFIG_WORKINGSET_PROTECTION_ENABLED=y")
         ok("le9uo: active from boot (anon/clean min ratio 5%)")
     else:
         ok("le9uo: patch preset kept (dormant until vm.workingset_protection=1)")

@@ -21,7 +21,7 @@ VERSION_BASE = 30999
 def apply(ctx: BuildContext, _feature_dir: Path) -> None:
     ksu_dir = ctx.kernel_src / "KernelSU"
     ksu_integrate(ctx, "MidoriSU", os.environ.get("MIDORISU_REF", ""), "midorisu", ksu_dir)
-    count_str = mirror_branch_commit_count("midorisu_kow")
+    count_str = mirror_branch_commit_count("midorisu_kow", ctx.features)
     if not count_str.isdigit():
         warn(f"MidoriSU: commit count unavailable — version code falls back to {VERSION_BASE}")
         count = 0

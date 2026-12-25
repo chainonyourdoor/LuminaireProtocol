@@ -18,8 +18,6 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from luminaire.context import variant_display_name
-from luminaire.registry import Features
 from luminaire.ksu.mirrors import (
     checkpoint_branch,
     mirror_head_sha,
@@ -28,6 +26,9 @@ from luminaire.ksu.mirrors import (
     mirror_tag_sha,
 )
 from luminaire.proc import fail, git, git_quiet, github_env, log, run_split, warn
+from luminaire.registry import Features
+
+_DEFAULT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def _load_manifest(path: Path) -> dict[str, Any]:
@@ -100,9 +101,9 @@ def run_scout(root_dir: Path) -> None:
     def _track_release(key: str, prefix: str, label: str, source_key: str) -> None:
         latest = ""
         if run_mode.upper() != "RELEASE":
-            tag = mirror_latest_tag(source_key)
+            tag = mirror_latest_tag(source_key, features)
             if tag:
-                latest = mirror_tag_sha(source_key, tag)
+                latest = mirror_tag_sha(source_key, tag, features)
         _emit(key, prefix, latest, f"{label} release")
 
     def _track_susfs(key: str, prefix: str, label: str, suffix: str = "") -> None:
@@ -110,50 +111,55 @@ def run_scout(root_dir: Path) -> None:
         latest = "" if run_mode.upper() == "RELEASE" else mirror_head_sha(key, branch, features, kernel_version)
         _emit(key, prefix, latest, label)
 
-    if variant == "KSU":
-        _track_commit("ksu", "KSU", "KernelSU (official)", "main")
-        if susfs_active:
-            _track_susfs("susfs_ksu", "SUSFS_KSU", "SuSFS (KernelSU official pairing)")
-    elif variant == "KOWSU":
-        _track_commit("kowsu", "KOWSU", "KowSU (master)", "master")
-        if susfs_active:
-            _track_susfs("susfs_kowsu", "SUSFS_KOWSU", "SuSFS (KowSU pairing)")
-    elif variant == "KSUNEXT":
-        _track_commit("ksunext", "KSUNEXT", "KernelSU-Next (pershoot dev-susfs)", "dev-susfs")
-        if susfs_active:
-            _track_susfs("susfs_ksunext", "SUSFS_KSUNEXT", "SuSFS (KSU-Next pairing, pershoot)", "-dev")
-    elif variant == "SUKISU":
-        if susfs_active:
-            _track_commit("sukisu_builtin", "SUKISU_BUILTIN", "SukiSU-Nova (builtin)", "builtin")
-            _track_susfs("susfs_sukisu", "SUSFS_SUKISU", "SuSFS (SukiSU pairing)")
-        else:
-            _track_release("sukisu", "SUKISU", "SukiSU-Nova", "sukisu_builtin")
-    elif variant == "BAKASU":
-        _track_commit("bakasu", "BAKASU", "BakaSU", "main")
-        if susfs_active:
-            _track_susfs("susfs_bakasu", "SUSFS_BAKASU", "SuSFS (BakaSU pairing)")
-    elif variant == "FINASU":
-        _track_commit("finasu", "FINASU", "FinaSU (dev)", "dev")
-        if susfs_active:
-            _track_susfs("susfs_finasu", "SUSFS_FINASU", "SuSFS (FinaSU pairing)")
-    elif variant == "MIDORISU":
-        _track_commit("midorisu", "MIDORISU", "MidoriSU base (KowSU master)", "master")
-        _track_commit("midorisu_kow", "MIDORISU_KOW", "MidoriSU extras (kow)", "kow")
-        if susfs_active:
-            _track_susfs("susfs_midorisu", "SUSFS_MIDORISU", "SuSFS (MidoriSU pairing)")
-    elif variant == "VANILLA":
+    if variant == "VANILLA":
         log("scout: VANILLA — nothing to track")
+        return
+
+    token = variant.lower()
+    meta = features.feature_meta("ksu", token)
+    if not meta:
+        fail(f"scout: unknown root solution '{variant}'")
+
+    name = str(meta.get("name", variant))
+    mirror = meta.get("mirror", {})
+    extras = meta.get("extras", {})
+    susfs_cfg = meta.get("susfs", {})
+
+    susfs_key = str(mirror.get("susfs_key", ""))
+    if susfs_active and susfs_key:
+        susfs_branch = str(mirror.get("susfs_branch", "builtin"))
+        _track_commit(susfs_key, susfs_key.upper(), f"{name} ({susfs_branch})", susfs_branch)
+    elif mirror.get("track") == "release":
+        source_key = susfs_key or token
+        _track_release(token, token.upper(), name, source_key)
+    else:
+        branch = str(mirror.get("branch", "main"))
+        _track_commit(token, token.upper(), f"{name} ({branch})", branch)
+
+    if isinstance(extras, dict) and extras.get("key"):
+        ekey = str(extras["key"])
+        ebranch = str(extras.get("branch", "main"))
+        _track_commit(ekey, ekey.upper(), f"{name} extras ({ebranch})", ebranch)
+
+    if susfs_active:
+        skey = f"susfs_{token}"
+        suffix = str(susfs_cfg.get("branch_suffix", ""))
+        _track_susfs(skey, skey.upper(), f"SuSFS ({name})", suffix)
 
 
-def _component_label(key: str) -> str:
+def _component_label(key: str, features: Features) -> str:
     if key.startswith("susfs_"):
-        fork = key.removeprefix("susfs_").upper()
-        return f"SuSFS ({variant_display_name(fork)})"
-    if key == "sukisu_builtin":
-        return f"{variant_display_name('SUKISU')} (builtin)"
-    if key == "midorisu_kow":
-        return f"{variant_display_name('MIDORISU')} (extras)"
-    return variant_display_name(key.upper())
+        fork = key.removeprefix("susfs_")
+        return f"SuSFS ({features.variant_display_name(fork)})"
+    for _, meta in features.data.get("ksu", {}).items():
+        name = str(meta.get("name", key))
+        mirror = meta.get("mirror", {})
+        if mirror.get("susfs_key") == key:
+            return f"{name} ({mirror.get('susfs_branch', 'builtin')})"
+        extras = meta.get("extras", {})
+        if isinstance(extras, dict) and extras.get("key") == key:
+            return f"{name} (extras)"
+    return features.variant_display_name(key)
 
 
 def _commit_url(key: str, ref: str, features: Features, kernel_version: str) -> str:
@@ -301,6 +307,7 @@ def _push_proposal_branch(
     proposal_branch: str,
     kernel_version: str,
     git_env: dict[str, str],
+    features: Features,
 ) -> bool:
     if git_quiet("fetch", remote_url, base_branch, cwd=root_dir, env=git_env) != 0:
         return False
@@ -317,7 +324,7 @@ def _push_proposal_branch(
         git("add", manifest_rel, cwd=tree, env=git_env)
         git(
             "commit", "-q", "--no-gpg-sign",
-            "-m", f"CHECKPOINT: skip {_component_label(key)} {ref[:7]} ({kernel_version})",
+            "-m", f"CHECKPOINT: skip {_component_label(key, features)} {ref[:7]} ({kernel_version})",
             cwd=tree, env=git_env,
         )
         return run_split(["git", "push", "-q", "--force", remote_url, proposal_branch], cwd=tree, env=git_env).returncode == 0
@@ -326,16 +333,30 @@ def _push_proposal_branch(
         shutil.rmtree(tree, ignore_errors=True)
 
 
-def derive_checkpoint_components(variant: str, susfs_enabled: bool) -> list[str]:
+def derive_checkpoint_components(variant: str, susfs_enabled: bool, features: Features | None = None) -> list[str]:
+    reg = features if features is not None else Features.load(_DEFAULT_ROOT)
     variant_key = variant.lower()
+    meta = reg.feature_meta("ksu", variant_key)
+    mirror = meta.get("mirror", {})
+    extras = meta.get("extras", {})
     if susfs_enabled:
-        fork_key = "sukisu_builtin" if variant_key == "sukisu" else variant_key
+        fork_key = str(mirror.get("susfs_key") or variant_key)
         components = [fork_key, f"susfs_{variant_key}"]
     else:
         components = [variant_key]
-    if variant_key == "midorisu":
-        components.append("midorisu_kow")
+    if isinstance(extras, dict) and extras.get("key"):
+        components.append(str(extras["key"]))
     return components
+
+
+def _release_tag_components(features: Features, components: list[str]) -> list[str]:
+    tracked: list[str] = []
+    for _, meta in features.data.get("ksu", {}).items():
+        mirror = meta.get("mirror", {})
+        susfs_key = str(mirror.get("susfs_key", ""))
+        if mirror.get("track") == "release" and susfs_key and susfs_key in components:
+            tracked.append(susfs_key)
+    return tracked
 
 
 def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str]) -> None:
@@ -358,13 +379,14 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
 
     candidates = [(k, _candidate_ref(k)) for k in components if _is_candidate(k)]
 
-    sukisu_new_tag = ""
-    if outcome == "success" and "sukisu_builtin" in components:
-        tag = mirror_latest_tag("sukisu_builtin")
-        if re.match(r"^[A-Za-z0-9._-]+$", tag):
-            sukisu_new_tag = tag
-        else:
-            warn("checkpoint: sukisu_builtin release tag unreadable from the mirror — keeping the saved one")
+    tag_updates: dict[str, str] = {}
+    if outcome == "success":
+        for tag_key in _release_tag_components(features, components):
+            tag = mirror_latest_tag(tag_key, features)
+            if re.match(r"^[A-Za-z0-9._-]+$", tag):
+                tag_updates[tag_key] = tag
+            else:
+                warn(f"checkpoint: {tag_key} release tag unreadable from the mirror — keeping the saved one")
 
     final_ver_raw = os.environ.get("FINAL_KSU_VERSION_CODE", "").strip()
     final_ver = int(final_ver_raw) if (outcome == "success" and final_ver_raw.isdigit()) else None
@@ -376,11 +398,11 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
         def _mutate_success(data: dict[str, Any]) -> list[str]:
             promoted.clear()
             msgs: list[str] = []
-            if sukisu_new_tag:
-                entry = data.get("sukisu_builtin", {})
-                if entry.get("pin") and entry.get("tag", "") != sukisu_new_tag:
-                    entry["tag"] = sukisu_new_tag
-                    msgs.append(f"CHECKPOINT: tag {_component_label('sukisu_builtin')} {sukisu_new_tag} ({kernel_version})")
+            for tag_key, new_tag in tag_updates.items():
+                entry = data.get(tag_key, {})
+                if entry.get("pin") and entry.get("tag", "") != new_tag:
+                    entry["tag"] = new_tag
+                    msgs.append(f"CHECKPOINT: tag {_component_label(tag_key, features)} {new_tag} ({kernel_version})")
 
             if final_ver is not None and primary_key:
                 entry = data.setdefault(primary_key, {"pin": "", "skip": []})
@@ -389,7 +411,7 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
                     warn(f"checkpoint: {primary_key} version code DROPPED {prev_ver} -> {final_ver} — last good value kept")
                 elif prev_ver != final_ver:
                     entry["version"] = final_ver
-                    msgs.append(f"CHECKPOINT: version {_component_label(primary_key)} {final_ver} ({kernel_version})")
+                    msgs.append(f"CHECKPOINT: version {_component_label(primary_key, features)} {final_ver} ({kernel_version})")
 
             for key, ref in candidates:
                 entry = data.setdefault(key, {"pin": "", "skip": []})
@@ -403,9 +425,9 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
                     if partner != key and partner in data:
                         data[partner]["skip"] = []
                 if prev_pin:
-                    msgs.append(f"CHECKPOINT: pin {_component_label(key)} {prev_pin[:7]} -> {ref[:7]} ({kernel_version})")
+                    msgs.append(f"CHECKPOINT: pin {_component_label(key, features)} {prev_pin[:7]} -> {ref[:7]} ({kernel_version})")
                 else:
-                    msgs.append(f"CHECKPOINT: pin {_component_label(key)} {ref[:7]} ({kernel_version})")
+                    msgs.append(f"CHECKPOINT: pin {_component_label(key, features)} {ref[:7]} ({kernel_version})")
                 promoted.append((key, ref))
             return msgs
 
@@ -419,7 +441,7 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
                 _close_proposals(
                     repo,
                     _proposal_prefix(branch, partner, kernel_version),
-                    f"Closed: {_component_label(key)} moved to pin `{ref[:7]}`, skip list reset.",
+                    f"Closed: {_component_label(key, features)} moved to pin `{ref[:7]}`, skip list reset.",
                 )
 
     _prune_proposal_branches(repo, remote_url, git_env)
@@ -434,7 +456,7 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
 
     if outcome == "failure":
         stage = _failure_stage()
-        tail = f"not in run_variant/run_build (kernel {kernel_version})"
+        tail = f"not in ksu/compile (kernel {kernel_version})"
         local_manifest = _load_manifest(root_dir / manifest_rel)
         stage_label = "kernel compile" if os.environ.get("CHECKPOINT_VARIANT_OK", "false") == "true" else "root solution / SuSFS setup"
         server_url = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
@@ -443,13 +465,13 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
 
         for key, ref in candidates:
             if stage == "setup":
-                log(f"checkpoint: {key} candidate {ref[:12]} left untouched — build failed before run_variant (setup/restore-source/branding), {tail}")
+                log(f"checkpoint: {key} candidate {ref[:12]} left untouched — build failed before root solution (setup/source), {tail}")
                 continue
             if stage == "core_addons":
-                log(f"checkpoint: {key} candidate {ref[:12]} left untouched — build failed in an unrelated stage (run_core/run_addons), {tail}")
+                log(f"checkpoint: {key} candidate {ref[:12]} left untouched — build failed in an unrelated stage (patch/addons), {tail}")
                 continue
             if stage == "release":
-                log(f"checkpoint: {key} candidate {ref[:12]} left untouched — build failed in an unrelated stage (run_release), {tail}")
+                log(f"checkpoint: {key} candidate {ref[:12]} left untouched — build failed in an unrelated stage (verify/package), {tail}")
                 continue
             if key.startswith("susfs_") and os.environ.get("CHECKPOINT_ROOT_OK", "false") != "true":
                 log(f"checkpoint: {key} candidate {ref[:12]} left untouched — build failed in the root solution step before SuSFS was applied, {tail}")
@@ -464,11 +486,11 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
                 continue
 
             _close_proposals(repo, prefix, f"Superseded by `{ref[:7]}`.", keep_branch=prop_branch)
-            if not _push_proposal_branch(root_dir, remote_url, branch, manifest_rel, key, ref, prop_branch, kernel_version, git_env):
+            if not _push_proposal_branch(root_dir, remote_url, branch, manifest_rel, key, ref, prop_branch, kernel_version, git_env, features):
                 warn(f"checkpoint: couldn't push proposal branch for {key}")
                 continue
 
-            label = _component_label(key)
+            label = _component_label(key, features)
             pin = local_manifest.get(key, {}).get("pin", "")
             pin_display = f"`{pin[:7]}`" if pin else "none"
             commit_link = _commit_url(key, ref, features, kernel_version)
@@ -489,7 +511,7 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
             if pin:
                 lines.extend(["", f"The pin stays on `{pin[:7]}` either way."])
 
-            others = [f"- {_component_label(ok)} `{oref[:7]}`" for ok, oref in candidates if ok != key]
+            others = [f"- {_component_label(ok_key, features)} `{oref[:7]}`" for ok_key, oref in candidates if ok_key != key]
             if others:
                 lines.extend(["", "Also tested in this run (cause could be any):", *others])
 

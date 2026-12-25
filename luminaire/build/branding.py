@@ -135,9 +135,6 @@ def apply_branding(ctx: BuildContext) -> None:
             content = re.sub(r"(LINUX_COMPILE_HOST=).*", rf'\1"{ctx.build_host}"', content)
         mkcompile_h.write_text(content, encoding="utf-8")
         ok("mkcompile_h patched")
-        for idx, line in enumerate(content.splitlines(), 1):
-            if "LINUX_COMPILE_BY" in line or "LINUX_COMPILE_HOST" in line:
-                log(f"  {idx}:{line}")
     else:
         warn(f"mkcompile_h not found at: {mkcompile_h}")
 

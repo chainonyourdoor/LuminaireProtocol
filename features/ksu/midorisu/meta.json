@@ -2,5 +2,20 @@
   "name": "MidoriSU",
   "order": 70,
   "versions": ["5.10", "5.15", "6.1", "6.6", "6.12"],
-  "link": "https://github.com/midori01/KernelSU/releases"
+  "link": "https://github.com/midori01/KernelSU/releases",
+  "mirror": {
+    "repo": "KowSU",
+    "upstream": "https://github.com/KOWX712/KernelSU",
+    "branch": "master"
+  },
+  "extras": {
+    "key": "midorisu_kow",
+    "repo": "MidoriSU",
+    "upstream": "https://github.com/midori01/KernelSU",
+    "branch": "kow",
+    "version_branch": "main"
+  },
+  "susfs": {
+    "mode": "deinlined"
+  }
 }

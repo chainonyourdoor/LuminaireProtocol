@@ -2,5 +2,17 @@
   "name": "SukiSU-Nova",
   "order": 40,
   "versions": ["5.10", "5.15", "6.1", "6.6", "6.12"],
-  "link": "https://t.me/Sukiksu"
+  "link": "https://t.me/Sukiksu",
+  "kbuild_version_label": "SukiSU(?:-Nova)? version",
+  "mirror": {
+    "repo": "SukiSU-Nova",
+    "upstream": "https://git.nya.shirkneko.top:20003/shirkneko/SukiSU",
+    "track": "release",
+    "version_branch": "main",
+    "susfs_key": "sukisu_builtin",
+    "susfs_branch": "builtin"
+  },
+  "susfs": {
+    "mode": "builtin"
+  }
 }

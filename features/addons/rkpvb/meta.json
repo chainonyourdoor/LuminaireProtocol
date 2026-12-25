@@ -1,6 +1,6 @@
 {
   "name": "RKP Boot State Green",
-  "order": 20,
+  "order": 5,
   "versions": ["6.1", "6.6", "6.12"],
   "probe": "rkpvb_init",
   "link": "https://github.com/midori01/RkpScope/releases/latest"

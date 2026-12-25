@@ -204,6 +204,7 @@ jobs:
         with:
           mode:          prepare
           build-system:  ${{ inputs.build_system }}
+          ref-name:      ${{ steps.set.outputs.safe_ref }}
           kernel-branch: ${{ steps.set.outputs.resolved_kernel_branch }}
           refresh-cache: ${{ inputs.refresh_cache }}
 
