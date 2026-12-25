@@ -250,6 +250,11 @@ class DefconfigAndCorePatchTests(_IsolatedEnvCase):
             tmp = Path(tmp_str)
             defcfg = tmp / "gki_defconfig"
             mod_bzl = tmp / "modules.bzl"
+            init_kc = tmp / "Kconfig"
+            init_kc.write_text(
+                "config RUST\n\tdepends on !DEBUG_INFO_BTF || (PAHOLE_HAS_LANG_EXCLUDE && !LTO)\n",
+                encoding="utf-8",
+            )
             sample_bzl = (
                 "_ARM64_GKI_MODULES_LIST = [\n"
                 '    "arch/arm64/crypto/aes-neon-blk.ko",\n'
@@ -259,18 +264,22 @@ class DefconfigAndCorePatchTests(_IsolatedEnvCase):
                 '    "drivers/android/tests/wrapfd_kunit.ko",\n'
                 "]\n"
             )
-            defcfg.write_text("CONFIG_RUST=y\n", encoding="utf-8")
+            defcfg.write_text("CONFIG_RUST=y\nCONFIG_DEBUG_INFO_BTF=y\n", encoding="utf-8")
             mod_bzl.write_text(sample_bzl, encoding="utf-8")
-            self.assertFalse(prune_disabled_rust_modules(defcfg, mod_bzl))
+            self.assertFalse(prune_disabled_rust_modules(defcfg, mod_bzl, init_kc, "NONE"))
             self.assertIn("rust_binder.ko", mod_bzl.read_text(encoding="utf-8"))
 
-            defcfg.write_text("CONFIG_DEBUG_INFO_BTF=y\n", encoding="utf-8")
-            self.assertTrue(prune_disabled_rust_modules(defcfg, mod_bzl))
+            self.assertTrue(prune_disabled_rust_modules(defcfg, mod_bzl, init_kc, "THIN"))
             pruned = mod_bzl.read_text(encoding="utf-8")
             self.assertNotIn("rust_binder.ko", pruned)
             self.assertNotIn("wrapfd_kunit.ko", pruned)
             self.assertIn("aes-neon-blk.ko", pruned)
             self.assertIn("_KUNIT_RUST_MODULES_LIST = []", pruned)
+
+            mod_bzl.write_text(sample_bzl, encoding="utf-8")
+            defcfg.write_text("CONFIG_DEBUG_INFO_BTF=y\n", encoding="utf-8")
+            self.assertTrue(prune_disabled_rust_modules(defcfg, mod_bzl, init_kc, "NONE"))
+            self.assertNotIn("rust_binder.ko", mod_bzl.read_text(encoding="utf-8"))
 
             kc = tmp / "Kconfig"
             kc.write_text('menu "Outer"\nmenu "Inner"\nendmenu\nendmenu\n', encoding="utf-8")

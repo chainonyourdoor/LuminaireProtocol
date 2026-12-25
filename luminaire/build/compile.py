@@ -161,11 +161,28 @@ def _detect_kleaf_clang(ctx: BuildContext) -> None:
     ok(f"Compiler: {ctx.compiler_string}")
 
 
-def prune_disabled_rust_modules(defconfig: Path, modules_bzl: Path) -> bool:
+def prune_disabled_rust_modules(
+    defconfig: Path,
+    modules_bzl: Path,
+    init_kconfig: Path | None = None,
+    lto_mode: str = "NONE",
+) -> bool:
     if not defconfig.is_file() or not modules_bzl.is_file():
         return False
     cfg_lines = set(defconfig.read_text(encoding="utf-8", errors="replace").splitlines())
-    if "CONFIG_RUST=y" in cfg_lines:
+    rust_blocked_by_lto = (
+        lto_mode.upper() != "NONE"
+        and "CONFIG_DEBUG_INFO_BTF=y" in cfg_lines
+        and init_kconfig is not None
+        and init_kconfig.is_file()
+        and bool(
+            re.search(
+                r"depends on\s+!DEBUG_INFO_BTF\s*\|\|\s*\(PAHOLE_HAS_LANG_EXCLUDE\s*&&\s*!LTO\)",
+                init_kconfig.read_text(encoding="utf-8", errors="replace"),
+            )
+        )
+    )
+    if "CONFIG_RUST=y" in cfg_lines and not rust_blocked_by_lto:
         return False
     text = modules_bzl.read_text(encoding="utf-8", errors="replace")
     updated = re.sub(r'^\s*"drivers/android/binder/rust_binder\.ko",\n', "", text, flags=re.M)
@@ -237,8 +254,13 @@ def _compile_kleaf(ctx: BuildContext) -> None:
     else:
         ok("gki_defconfig already canonical")
 
-    if prune_disabled_rust_modules(ctx.defconfig_path, ctx.kernel_src / "modules.bzl"):
-        log("CONFIG_RUST disabled under current LTO+BTF — pruned Rust modules from modules.bzl")
+    if prune_disabled_rust_modules(
+        ctx.defconfig_path,
+        ctx.kernel_src / "modules.bzl",
+        ctx.kernel_src / "init" / "Kconfig",
+        ctx.lto_mode,
+    ):
+        log(f"CONFIG_RUST disabled under LTO={ctx.lto_mode}+BTF — pruned Rust modules from modules.bzl")
 
     log("Applying KaBI patches...")
     apply_kabi_patches(ctx)
