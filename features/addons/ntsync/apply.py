@@ -22,7 +22,7 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
 
     log(f"Applying NTSync patches (base + {compat})...")
     for patch_file in ("ntsync_base.patch", compat):
-        apply_remote_patch(f"NTSync ({patch_file})", f"{NTSYNC_PATCHES_BASE}/{patch_file}", ctx.kernel_src)
+        apply_remote_patch(f"NTSync ({patch_file})", f"{NTSYNC_PATCHES_BASE}/{patch_file}", ctx.kernel_src, fuzz=3)
 
     gki_defconfig_enable(ctx, "CONFIG_NTSYNC")
     ok("NTSync: integrated")

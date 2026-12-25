@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.patch import gki_defconfig_enable
+from luminaire.patch import gki_defconfig_enable, kconfig_add_source
 from luminaire.proc import fail, git, git_quiet, log, ok, retry_rc, warn
 
 REKERNEL_REPO = "https://github.com/Sakion-Team/Re-Kernel"
@@ -32,10 +32,8 @@ REKERNEL_X_RENAMES = (
 def _clone_latest_tag(repo: str, dest: Path) -> str:
     if not retry_rc(3, lambda: git_quiet("clone", "--filter=blob:none", repo, str(dest))):
         return ""
-    rev = git("rev-list", "--tags", "-n", "1", cwd=dest, check=False).stdout.strip()
-    if not rev:
-        return ""
-    tag = git("describe", "--tags", rev, cwd=dest, check=False).stdout.strip()
+    tags_out = git("tag", "-l", "--sort=-v:refname", cwd=dest, check=False).stdout.splitlines()
+    tag = next((t.strip() for t in tags_out if t.strip()), "")
     if not tag:
         return ""
     if git("checkout", "-q", f"tags/{tag}", cwd=dest, check=False).returncode != 0:
@@ -80,10 +78,7 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
             mk_text = mk_text.rstrip("\n") + "\nobj-$(CONFIG_REKERNEL) += rekernel/\n"
 
         drivers_kc = drivers_dir / "Kconfig"
-        kc_text = drivers_kc.read_text(encoding="utf-8", errors="replace")
-        if 'source "drivers/rekernel/Kconfig"' not in kc_text:
-            kc_text = kc_text.replace("endmenu", 'source "drivers/rekernel/Kconfig"\nendmenu', 1)
-            drivers_kc.write_text(kc_text, encoding="utf-8")
+        kconfig_add_source(drivers_kc, "drivers/rekernel/Kconfig", "Re:Kernel")
 
         log("Integrating Re:Kernel-X (built-in)...")
         shutil.copytree(rkx_dir / "LKM-Source", rkx_target)

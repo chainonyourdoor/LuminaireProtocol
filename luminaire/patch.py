@@ -111,6 +111,19 @@ def resolve_versioned_patch(
     return base_dir / kernel_version / pattern
 
 
+def kconfig_add_source(kconfig: Path, source_rel: str, label: str = "Kconfig") -> None:
+    entry = f'source "{source_rel}"'
+    text = kconfig.read_text(encoding="utf-8", errors="replace")
+    if entry in text:
+        return
+    lines = text.splitlines()
+    last_end = max((idx for idx, line in enumerate(lines) if line.strip() == "endmenu"), default=-1)
+    if last_end == -1:
+        fail(f"{label}: endmenu anchor not found in {kconfig}!")
+    lines.insert(last_end, entry)
+    kconfig.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def gki_defconfig_enable(ctx: BuildContext, *options: str) -> None:
     defconfig = ctx.defconfig_path
     content = defconfig.read_text(encoding="utf-8", errors="replace") if defconfig.is_file() else ""

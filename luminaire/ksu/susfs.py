@@ -69,6 +69,7 @@ def _deinline_body(body: list[str]) -> list[str]:
             block_end = i + 1
             depth = 1
             else_idx = -1
+            else_is_elif = False
             endif_idx = -1
             has_include = False
             while block_end < len(body) and depth > 0:
@@ -76,8 +77,9 @@ def _deinline_body(body: list[str]) -> list[str]:
                 d = _get_directive(cur)
                 if d.startswith("#if"):
                     depth += 1
-                elif (d.startswith("#else") or d.startswith("#elif")) and depth == 1:
+                elif (d.startswith("#else") or d.startswith("#elif")) and depth == 1 and else_idx == -1:
                     else_idx = block_end
+                    else_is_elif = d.startswith("#elif")
                 elif d.startswith("#endif"):
                     depth -= 1
                     if depth == 0:
@@ -105,7 +107,11 @@ def _deinline_body(body: list[str]) -> list[str]:
                 continue
 
             if else_idx > 0 and endif_idx > 0:
-                result.extend(body[else_idx + 1 : endif_idx])
+                if else_is_elif:
+                    result.append(re.sub(r"#\s*elif\b", "#if", body[else_idx], count=1))
+                    result.extend(body[else_idx + 1 : endif_idx + 1])
+                else:
+                    result.extend(body[else_idx + 1 : endif_idx])
             i = endif_idx + 1
             continue
 
@@ -119,7 +125,7 @@ def _deinline_body(body: list[str]) -> list[str]:
                 d = _get_directive(cur)
                 if d.startswith("#if"):
                     depth += 1
-                elif (d.startswith("#else") or d.startswith("#elif")) and depth == 1:
+                elif (d.startswith("#else") or d.startswith("#elif")) and depth == 1 and else_idx == -1:
                     else_idx = block_end
                 elif d.startswith("#endif"):
                     depth -= 1

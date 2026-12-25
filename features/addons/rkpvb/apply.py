@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.patch import apply_remote_patch, gki_defconfig_enable
+from luminaire.patch import apply_remote_patch, gki_defconfig_enable, kconfig_add_source
 from luminaire.proc import fail, github_api_json, log, ok, warn
 
 RKPVB_PATCH_URL = "https://raw.githubusercontent.com/midori01/gki_ksu_workflow/main/.github/patches/rkpvb.patch"
@@ -24,14 +24,7 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
         misc_mk.write_text(mk_text.rstrip("\n") + "\nobj-$(CONFIG_RKPVB) += rkpvb/\n", encoding="utf-8")
 
     misc_kc = misc_dir / "Kconfig"
-    kc_text = misc_kc.read_text(encoding="utf-8", errors="replace")
-    if 'source "drivers/misc/rkpvb/Kconfig"' not in kc_text:
-        lines = kc_text.splitlines()
-        last_end = max((idx for idx, line in enumerate(lines) if line.strip() == "endmenu"), default=-1)
-        if last_end == -1:
-            fail("RKPVB: endmenu anchor not found in drivers/misc/Kconfig!")
-        lines.insert(last_end, 'source "drivers/misc/rkpvb/Kconfig"')
-        misc_kc.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    kconfig_add_source(misc_kc, "drivers/misc/rkpvb/Kconfig", "RKPVB")
 
     if (
         not (misc_dir / "rkpvb" / "rkpvb.c").is_file()

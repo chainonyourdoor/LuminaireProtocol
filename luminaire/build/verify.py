@@ -68,12 +68,15 @@ def verify_build(ctx: BuildContext) -> None:
         verify_sysmap = ctx.out_dir / "System.map"
         release_file = ctx.out_dir / "include" / "config" / "kernel.release"
 
-    if release_file is not None and ctx.localversion:
-        expected_release = f"{ctx.kernel_version}.{ctx.sublevel}{ctx.localversion}"
-        actual_release = release_file.read_text(encoding="utf-8", errors="replace").strip() if release_file.is_file() else "<none>"
-        if actual_release != expected_release:
-            fail(f"Verify: kernel.release is '{actual_release}', expected '{expected_release}'")
-        ok(f"Verify: kernel.release {actual_release}")
+    if ctx.localversion:
+        if release_file is not None:
+            expected_release = f"{ctx.kernel_version}.{ctx.sublevel}{ctx.localversion}"
+            actual_release = release_file.read_text(encoding="utf-8", errors="replace").strip() if release_file.is_file() else "<none>"
+            if actual_release != expected_release:
+                fail(f"Verify: kernel.release is '{actual_release}', expected '{expected_release}'")
+            ok(f"Verify: kernel.release {actual_release}")
+        else:
+            warn("Verify: kernel.release not found — release check skipped")
 
     if verify_config is not None and verify_config.is_file():
         config_lines = set(verify_config.read_text(encoding="utf-8", errors="replace").splitlines())

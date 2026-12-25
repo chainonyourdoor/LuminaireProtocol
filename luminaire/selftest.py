@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 
 from luminaire.build.branding import _ensure_scmversion_support, _set_defconfig_localversion
-from luminaire.build.compile import build_kleaf_args
+from luminaire.build.compile import build_kleaf_args, prune_disabled_rust_modules
 from luminaire.build.defconfig import apply_defconfig_kleaf, apply_fragment_to_defconfig, extract_default_lsm
 from luminaire.build.verify import _find_kleaf_config, _find_kleaf_release, verify_build
 from luminaire.context import BuildContext, parse_build_system
@@ -23,8 +23,8 @@ from luminaire.ksu.checkpoint import _component_label, _resolve_component, deriv
 from luminaire.ksu.mirrors import mirror_repo, mirror_source_url, mirror_susfs_prefix
 from luminaire.ksu.runner import finalize_version_display
 from luminaire.ksu.susfs import align_fuse_dirent_hook, align_input_hook, deinline_patch
-from luminaire.patch import resolve_versioned_patch, scan_patch_rejects
-from luminaire.proc import COLOR_RED, COLOR_RESET, LuminaireError, fail, github_summary, group, log, ok
+from luminaire.patch import kconfig_add_source, resolve_versioned_patch, scan_patch_rejects
+from luminaire.proc import COLOR_RED, COLOR_RESET, LuminaireError, fail, github_summary, group, log, make_executable, ok, parse_clang_version
 from luminaire.registry import Features, load_feature_module
 from luminaire.release.telegram import (
     assert_all_variants_staged,
@@ -121,6 +121,7 @@ class FeaturesAndContextTests(_IsolatedEnvCase):
                 ctx.compiler_string = "Neutron Clang 20.0.0"
                 ctx.branding_kleaf_args = ["--noincompatible_strict_action_env"]
                 ctx.ksu_dir = tmp / "KernelSU"
+                ctx.lsm_append = ["baseband_guard"]
                 ctx.applied_patches = ["bore", "bbrv3"]
                 ctx.applied_addons = ["rkpvb"]
                 ctx.addon_versions = {"rkpvb": "v1.14.0"}
@@ -135,6 +136,7 @@ class FeaturesAndContextTests(_IsolatedEnvCase):
                 restored = BuildContext.load_state(REPO_ROOT)
                 self.assertEqual(restored.sublevel, "196")
                 self.assertEqual(restored.compiler_string, "Neutron Clang 20.0.0")
+                self.assertEqual(restored.lsm_append, ["baseband_guard"])
                 self.assertEqual(restored.applied_patches, ["bore", "bbrv3"])
                 self.assertEqual(restored.addon_versions, {"rkpvb": "v1.14.0"})
                 self.assertEqual(restored.expected_configs, {"CONFIG_KSU=y", "CONFIG_RKPVB=y"})
@@ -242,6 +244,82 @@ class DefconfigAndCorePatchTests(_IsolatedEnvCase):
             lines = defcfg.read_text(encoding="utf-8").splitlines()
             self.assertIn("# CONFIG_DEBUG_INFO_COMPRESSED_ZSTD is not set", lines)
             self.assertIn("CONFIG_DEBUG_INFO_COMPRESSED_NONE=y", lines)
+
+    def test_kleaf_rust_module_pruning_and_helpers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            defcfg = tmp / "gki_defconfig"
+            mod_bzl = tmp / "modules.bzl"
+            sample_bzl = (
+                "_ARM64_GKI_MODULES_LIST = [\n"
+                '    "arch/arm64/crypto/aes-neon-blk.ko",\n'
+                '    "drivers/android/binder/rust_binder.ko",\n'
+                "]\n"
+                "_KUNIT_RUST_MODULES_LIST = [\n"
+                '    "drivers/android/tests/wrapfd_kunit.ko",\n'
+                "]\n"
+            )
+            defcfg.write_text("CONFIG_RUST=y\n", encoding="utf-8")
+            mod_bzl.write_text(sample_bzl, encoding="utf-8")
+            self.assertFalse(prune_disabled_rust_modules(defcfg, mod_bzl))
+            self.assertIn("rust_binder.ko", mod_bzl.read_text(encoding="utf-8"))
+
+            defcfg.write_text("CONFIG_DEBUG_INFO_BTF=y\n", encoding="utf-8")
+            self.assertTrue(prune_disabled_rust_modules(defcfg, mod_bzl))
+            pruned = mod_bzl.read_text(encoding="utf-8")
+            self.assertNotIn("rust_binder.ko", pruned)
+            self.assertNotIn("wrapfd_kunit.ko", pruned)
+            self.assertIn("aes-neon-blk.ko", pruned)
+            self.assertIn("_KUNIT_RUST_MODULES_LIST = []", pruned)
+
+            kc = tmp / "Kconfig"
+            kc.write_text('menu "Outer"\nmenu "Inner"\nendmenu\nendmenu\n', encoding="utf-8")
+            kconfig_add_source(kc, "drivers/test/Kconfig", "Test")
+            kc_lines = kc.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(kc_lines, ['menu "Outer"', 'menu "Inner"', "endmenu", 'source "drivers/test/Kconfig"', "endmenu"])
+
+            script = tmp / "tool.sh"
+            script.write_text("#!/bin/sh\n", encoding="utf-8")
+            make_executable(script)
+            self.assertTrue(os.access(script, os.X_OK))
+            self.assertEqual(parse_clang_version("Neutron clang version 20.1.3 (foo)"), "20.1.3")
+            self.assertEqual(parse_clang_version("unknown compiler"), "")
+
+    def test_mglru_supports_store_enabled_and_enabled_store(self) -> None:
+        features = Features.load(REPO_ROOT)
+        mglru_mod = load_feature_module(features.feature_dir("addons", "mglru"))
+        assert mglru_mod is not None
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            os.environ["KERNEL_VERSION"] = "6.6"
+            os.environ["KERNEL_VARIANT"] = "VANILLA"
+            ctx = BuildContext.from_env(REPO_ROOT)
+            orig_ksrc = BuildContext.kernel_src
+            BuildContext.kernel_src = property(lambda self: tmp)  # type: ignore[assignment]
+            try:
+                (tmp / "mm").mkdir()
+                vmscan = tmp / "mm" / "vmscan.c"
+                for fn_name in ("store_enabled", "enabled_store"):
+                    vmscan.write_text(
+                        f"static ssize_t {fn_name}(struct kobject *kobj, struct kobj_attribute *attr,\n"
+                        "\t\t\t     const char *buf, size_t len)\n"
+                        "{\n"
+                        "\telse if (kstrtouint(buf, 0, &caps))\n"
+                        "\t\treturn -EINVAL;\n"
+                        "\n"
+                        "\tfor (i = 0; i < NR_LRU_GEN_CAPS; i++) {\n"
+                        "\t\tif (i == LRU_GEN_CORE)\n"
+                        "\t\t\tlru_gen_change_state(enabled);\n"
+                        "\t}\n"
+                        "}\n",
+                        encoding="utf-8",
+                    )
+                    self.assertTrue(mglru_mod.apply(ctx, features.feature_dir("addons", "mglru")))
+                    patched = vmscan.read_text(encoding="utf-8")
+                    self.assertIn("lru_gen_change_state(true);", patched)
+                    self.assertIn("luminaire: force MGLRU on", patched)
+            finally:
+                BuildContext.kernel_src = orig_ksrc  # type: ignore[assignment]
 
 
 class PatchAndKsuTests(_IsolatedEnvCase):
@@ -394,6 +472,29 @@ class PatchAndKsuTests(_IsolatedEnvCase):
             result = out_patch.read_text(encoding="utf-8")
             self.assertNotIn("security/selinux/hooks.c", result)
             self.assertIn("susfs_handle_stat();", result)
+
+            elif_in = tmp / "elif_in.patch"
+            elif_out = tmp / "elif_out.patch"
+            elif_in.write_text(
+                "diff --git a/fs/namei.c b/fs/namei.c\n"
+                "--- a/fs/namei.c\n"
+                "+++ b/fs/namei.c\n"
+                "@@ -1,2 +1,7 @@\n"
+                " a\n"
+                "+#ifdef CONFIG_KSU_SUSFS\n"
+                "+ksu_hook();\n"
+                "+#elif defined(CONFIG_OTHER)\n"
+                "+other_hook();\n"
+                "+#endif\n"
+                " b\n",
+                encoding="utf-8",
+            )
+            deinline_patch(elif_in, elif_out)
+            elif_res = elif_out.read_text(encoding="utf-8")
+            self.assertNotIn("ksu_hook();", elif_res)
+            self.assertIn("+#if defined(CONFIG_OTHER)", elif_res)
+            self.assertIn("+other_hook();", elif_res)
+            self.assertIn("+#endif", elif_res)
 
             ksrc = tmp / "ksrc"
             (ksrc / "fs").mkdir(parents=True)

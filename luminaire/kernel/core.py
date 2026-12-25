@@ -92,7 +92,7 @@ def _protected_exports(ctx: BuildContext) -> None:
         lines = [
             line
             for line in build_bazel.read_text(encoding="utf-8", errors="replace").splitlines()
-            if not re.match(r'^\s*"protected_exports_list"\s*:\s*"android/abi_gki_protected_exports_aarch64",\s*$', line)
+            if not re.match(r'^\s*"protected_exports_list"\s*:\s*"android/abi_gki_protected_exports_[A-Za-z0-9_]+",\s*$', line)
         ]
         build_bazel.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -224,11 +224,12 @@ def patch_openssl3_compat(path: Path) -> bool:
 def _openssl3_compat(ctx: BuildContext) -> None:
     if ctx.build_system == "KLEAF":
         return
-    extract_cert = ctx.kernel_src / "certs" / "extract-cert.c"
-    if not extract_cert.is_file():
-        warn("openssl3_compat: extract-cert.c not found — skipping")
-        return
-    patch_openssl3_compat(extract_cert)
+    for rel in ("certs/extract-cert.c", "scripts/extract-cert.c"):
+        extract_cert = ctx.kernel_src / rel
+        if extract_cert.is_file():
+            patch_openssl3_compat(extract_cert)
+            return
+    warn("openssl3_compat: extract-cert.c not found — skipping")
 
 
 def _stock_config(ctx: BuildContext) -> None:

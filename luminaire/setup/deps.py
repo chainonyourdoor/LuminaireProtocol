@@ -42,9 +42,14 @@ PKGS_MAKE = (
 )
 
 
+def _is_pkg_installed(pkg: str) -> bool:
+    proc = run_split(["dpkg-query", "-W", "-f=${Status}", pkg])
+    return proc.returncode == 0 and proc.stdout.strip() == "install ok installed"
+
+
 def start_apt_install(ctx: BuildContext) -> None:
     pkgs = list(PKGS_COMMON) if ctx.build_system == "KLEAF" else list(PKGS_COMMON) + list(PKGS_MAKE)
-    missing = [pkg for pkg in pkgs if run_split(["dpkg", "-s", pkg]).returncode != 0]
+    missing = [pkg for pkg in pkgs if not _is_pkg_installed(pkg)]
 
     if not missing:
         skip("All dependencies already installed")
@@ -89,6 +94,21 @@ def _dump_apt_tail(apt_log: Path) -> None:
     warn(f"apt install log tail ({apt_log}):")
     for line in apt_log.read_text(encoding="utf-8", errors="replace").splitlines()[-50:]:
         print(line, flush=True)
+
+
+def cleanup_apt_install(ctx: BuildContext) -> None:
+    if ctx.apt_proc is None:
+        return
+    proc, log_fh = ctx.apt_proc
+    if proc.poll() is None:
+        run(["sudo", "kill", "-TERM", str(proc.pid)], check=False)
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            run(["sudo", "kill", "-9", str(proc.pid)], check=False)
+            proc.wait()
+    log_fh.close()
+    ctx.apt_proc = None
 
 
 def wait_for_apt(ctx: BuildContext) -> None:

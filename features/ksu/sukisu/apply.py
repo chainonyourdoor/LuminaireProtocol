@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.ksu.runner import ksu_integrate, ksu_publish_version, ksu_uapi_version
+from luminaire.ksu.runner import UAPI_VERSION_RE, ksu_integrate, ksu_publish_version, ksu_uapi_version
 from luminaire.patch import gki_defconfig_enable
 from luminaire.proc import fail, log, ok, run_split, skip, warn
 
@@ -54,16 +54,15 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
     ctx.ksu_tag_name = f"v{release_tag.removeprefix('v')}" if release_tag else "unknown"
 
     main_uapi_raw = run_split(["git", "-C", str(ksu_dir), "show", "refs/remotes/origin/main:uapi/supercall.h"]).stdout
-    m = re.search(r"KERNEL_SU_UAPI_VERSION(?:\s*[=,]\s*|\s+)([0-9]+)", main_uapi_raw)
-    manager_uapi = m.group(1) if m else ""
+    m = UAPI_VERSION_RE.search(main_uapi_raw)
+    manager_uapi = m.group(2) if m else ""
     current_uapi = ksu_uapi_version(ksu_dir)
     supercall_h = ksu_dir / "uapi" / "supercall.h"
     if not manager_uapi:
         warn(f"SukiSU-Nova: couldn't read manager UAPI from main — keeping source value {current_uapi or 'unknown'}")
     elif current_uapi != manager_uapi and supercall_h.is_file():
         real_path = supercall_h.resolve()
-        updated = re.sub(
-            r"(KERNEL_SU_UAPI_VERSION(?:\s*[=,]\s*|\s+))[0-9]+",
+        updated = UAPI_VERSION_RE.sub(
             rf"\g<1>{manager_uapi}",
             real_path.read_text(encoding="utf-8", errors="replace"),
         )

@@ -2,5 +2,6 @@
   "name": "Fixmap revert",
   "order": 110,
   "versions": ["6.1"],
-  "patch_pattern": "fixmap_revert.patch"
+  "patch_pattern": "fixmap_revert.patch",
+  "fuzz": 0
 }

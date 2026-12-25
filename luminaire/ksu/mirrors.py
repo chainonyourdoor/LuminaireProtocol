@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 from luminaire.proc import fail, git, git_quiet, log, ok, retry_rc, run_split, warn
@@ -57,8 +58,9 @@ def mirror_susfs_prefix(key: str, features: Features | None = None, kernel_versi
     default_url = reg.mirror_catalog().get(key, {}).get("upstream", "")
     if not url or url == default_url:
         return ""
-    owner = url.removeprefix("https://gitlab.com/").split("/", 1)[0]
-    return f"{owner}/"
+    path = urllib.parse.urlparse(url).path.strip("/")
+    owner = path.split("/", 1)[0] if path else ""
+    return f"{owner}/" if owner else ""
 
 
 def checkpoint_branch() -> str:
@@ -184,7 +186,7 @@ def mirror_clone(key: str, target_dir: Path, ref: str, features: Features | None
 
 def mirror_commit_patch(key: str, ref: str, offset: int = 0, features: Features | None = None) -> str:
     url = mirror_clone_url(key, features)
-    if not url:
+    if not url or not ref:
         return ""
     rev = ref if offset == 0 else f"{ref}~{offset}"
     with tempfile.TemporaryDirectory() as tmp_str:
@@ -192,4 +194,8 @@ def mirror_commit_patch(key: str, ref: str, offset: int = 0, features: Features 
         if not retry_rc(3, lambda: git_quiet("clone", "-q", "--bare", "--filter=blob:none", url, str(tmp))):
             return ""
         proc = run_split(["git", "-C", str(tmp), "format-patch", "-1", "--stdout", rev])
+        if proc.returncode != 0:
+            fetched = run_split(["git", "-C", str(tmp), "fetch", "-q", "origin", f"refs/pins/{ref[:12]}"])
+            if fetched.returncode == 0:
+                proc = run_split(["git", "-C", str(tmp), "format-patch", "-1", "--stdout", rev])
         return proc.stdout if proc.returncode == 0 else ""

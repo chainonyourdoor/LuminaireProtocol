@@ -100,15 +100,17 @@ def apply(ctx: BuildContext, feature_dir: Path) -> None:
         if sysctl_src.is_file():
             text = sysctl_src.read_text(encoding="utf-8", errors="replace")
             if re.search(rf"^{re.escape(decl)}$", text, re.M):
-                updated = re.sub(rf"^{re.escape(decl)}\n[^\n]*\n?", "", text, count=1, flags=re.M)
+                updated = re.sub(rf"^{re.escape(decl)}\n\n?", "", text, count=1, flags=re.M)
                 sysctl_src.write_text(updated, encoding="utf-8")
                 detached = True
 
-        apply_remote_patch("BBRv3", f"{BBRV3_PATCHES_BASE}/{patch_name}", ctx.kernel_src)
+        apply_remote_patch("BBRv3", f"{BBRV3_PATCHES_BASE}/{patch_name}", ctx.kernel_src, fuzz=3)
 
         if detached and sysctl_src.is_file():
             text = sysctl_src.read_text(encoding="utf-8", errors="replace")
-            updated = re.sub(r"^/\* obsolete \*/$", f"{decl}\n\n/* obsolete */", text, count=1, flags=re.M)
+            updated, count = re.subn(r"^/\* obsolete \*/$", f"{decl}\n\n/* obsolete */", text, count=1, flags=re.M)
+            if count == 0:
+                fail("BBRv3: failed to restore tcp_min_rcvbuf in sysctl_net_ipv4.c — /* obsolete */ anchor missing!")
             sysctl_src.write_text(updated, encoding="utf-8")
             ok("BBRv3: tcp_min_rcvbuf declaration restored")
 

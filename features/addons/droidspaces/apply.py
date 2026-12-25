@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import git, git_quiet, log, ok, retry, retry_rc, warn
+from luminaire.proc import git, git_quiet, log, ok, retry, retry_rc, skip, warn
 
 DROIDSPACES_REPO = "https://github.com/ravindu644/Droidspaces-OSS"
 DROIDSPACES_GUIDE = "Documentation/Kernel-Configuration.md"
@@ -110,7 +110,7 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
                     added: list[str] = []
                     for cfg in guide_cfgs:
                         if cfg in DROIDSPACES_BLOCKED_CONFIGS:
-                            warn(f"Droidspaces {version}: guide lists {cfg}, blocked (breaks kABI) — skipping")
+                            skip(f"Droidspaces {version}: guide lists {cfg}, blocked (breaks kABI)")
                         elif cfg not in configs:
                             configs.append(cfg)
                             added.append(cfg)

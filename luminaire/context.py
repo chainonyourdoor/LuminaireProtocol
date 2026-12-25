@@ -75,7 +75,7 @@ class BuildContext:
     ksu_uapi_version: str = ""
     variant_version_display: str = ""
 
-    bbg_enabled: bool = False
+    lsm_append: list[str] = field(default_factory=list)
     applied_patches: list[str] = field(default_factory=list)
     skipped_patches: list[str] = field(default_factory=list)
     applied_addons: list[str] = field(default_factory=list)
@@ -168,7 +168,7 @@ class BuildContext:
             "ksu_version_code": self.ksu_version_code,
             "ksu_uapi_version": self.ksu_uapi_version,
             "variant_version_display": self.variant_version_display,
-            "bbg_enabled": self.bbg_enabled,
+            "lsm_append": list(self.lsm_append),
             "applied_patches": list(self.applied_patches),
             "skipped_patches": list(self.skipped_patches),
             "applied_addons": list(self.applied_addons),
@@ -240,7 +240,7 @@ class BuildContext:
             ctx.ksu_version_code = data.get("ksu_version_code", "")
             ctx.ksu_uapi_version = data.get("ksu_uapi_version", "")
             ctx.variant_version_display = data.get("variant_version_display", "")
-            ctx.bbg_enabled = bool(data.get("bbg_enabled", False))
+            ctx.lsm_append = list(data.get("lsm_append", []))
             ctx.applied_patches = list(data.get("applied_patches", []))
             ctx.skipped_patches = list(data.get("skipped_patches", []))
             ctx.applied_addons = list(data.get("applied_addons", []))

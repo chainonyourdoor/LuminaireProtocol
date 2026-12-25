@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import time
@@ -21,7 +20,7 @@ from luminaire.build.defconfig import apply_defconfig_kleaf, apply_defconfig_mak
 from luminaire.context import BuildContext
 from luminaire.kernel.runner import apply_kabi_patches
 from luminaire.ksu.runner import finalize_version_display
-from luminaire.proc import fail, log, ok, run, run_split, skip, warn
+from luminaire.proc import fail, log, make_executable, ok, parse_clang_version, run, run_split, skip, warn
 
 
 def write_dry_run_image(path: Path) -> None:
@@ -68,10 +67,12 @@ def _compile_make(ctx: BuildContext) -> None:
         f"BRANCH={ctx.kernel_branch}",
         f"KMI_GENERATION={ctx.kmi_generation}",
         f"LOCALVERSION={ctx.localversion}",
-        f"KBUILD_BUILD_USER={ctx.build_user}",
-        f"KBUILD_BUILD_HOST={ctx.build_host}",
         f"-j{cpus}",
     ]
+    if ctx.build_user:
+        make_args.append(f"KBUILD_BUILD_USER={ctx.build_user}")
+    if ctx.build_host:
+        make_args.append(f"KBUILD_BUILD_HOST={ctx.build_host}")
 
     ctx.lto_cache_dir.mkdir(parents=True, exist_ok=True)
     ld_jobs = max(1, cpus // 2)
@@ -91,7 +92,7 @@ def _compile_make(ctx: BuildContext) -> None:
             body = '#!/usr/bin/env bash\nexec ld.lld "$@" --threads=1\n'
             ok(f"ld-wrapper enabled: kernel {ctx.kernel_version} + LTO={ctx.lto_mode} (threads: 1, memory-bounded)")
         ld_wrapper.write_text(body, encoding="utf-8")
-        ld_wrapper.chmod(ld_wrapper.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        make_executable(ld_wrapper)
         make_args.extend([f"LD={ld_wrapper}", f"HOSTLD={ld_wrapper}"])
 
     (ctx.kernel_src / ".scmversion").touch()
@@ -150,14 +151,29 @@ def _detect_kleaf_clang(ctx: BuildContext) -> None:
         warn("AOSP Clang binary not found — COMPILER_STRING will be unset")
         return
     ver_out = run_split([str(clang_bin), "--version"])
-    match = re.search(r"clang version ([0-9]+\.[0-9]+\.[0-9]+)", ver_out.stdout + ver_out.stderr)
-    if match:
-        ctx.compiler_string = f"AOSP Clang {match.group(1)}"
+    ver = parse_clang_version(ver_out.stdout + ver_out.stderr)
+    if ver:
+        ctx.compiler_string = f"AOSP Clang {ver}"
     else:
         ctx.compiler_string = "AOSP Clang"
         warn("Could not parse AOSP Clang version from --version output")
     os.environ["COMPILER_STRING"] = ctx.compiler_string
     ok(f"Compiler: {ctx.compiler_string}")
+
+
+def prune_disabled_rust_modules(defconfig: Path, modules_bzl: Path) -> bool:
+    if not defconfig.is_file() or not modules_bzl.is_file():
+        return False
+    cfg_lines = set(defconfig.read_text(encoding="utf-8", errors="replace").splitlines())
+    if "CONFIG_RUST=y" in cfg_lines:
+        return False
+    text = modules_bzl.read_text(encoding="utf-8", errors="replace")
+    updated = re.sub(r'^\s*"drivers/android/binder/rust_binder\.ko",\n', "", text, flags=re.M)
+    updated = re.sub(r"_KUNIT_RUST_MODULES_LIST\s*=\s*\[[^\]]*\]", "_KUNIT_RUST_MODULES_LIST = []", updated, flags=re.S)
+    if updated == text:
+        return False
+    modules_bzl.write_text(updated, encoding="utf-8")
+    return True
 
 
 def build_kleaf_args(ctx: BuildContext) -> list[str]:
@@ -189,11 +205,10 @@ def _compile_kleaf(ctx: BuildContext) -> None:
 
     kleaf_args = build_kleaf_args(ctx)
 
-    ctx.lto_cache_dir.mkdir(parents=True, exist_ok=True)
     apply_defconfig_kleaf(ctx)
 
     log("Running config pass to canonicalize gki_defconfig...")
-    probe_log = ctx.lto_cache_dir / "config_probe.log"
+    probe_log = ctx.workspace_dir / ".luminaire_config_probe.log"
     with open(probe_log, "w", encoding="utf-8") as fh:
         probe_rc = subprocess.run(
             [*kleaf_args, "//common:kernel_aarch64_config"],
@@ -206,15 +221,24 @@ def _compile_kleaf(ctx: BuildContext) -> None:
         log("Config pass reported a defconfig mismatch (expected on first pass) — adopting generated canonical defconfig")
 
     out_root = ctx.kernel_dir / "out"
-    canonical = next((p for p in out_root.rglob("defconfig") if p.parent.name == "common"), None) if out_root.is_dir() else None
-    if canonical is None:
+    canonical = (
+        next((p for p in sorted(out_root.rglob("defconfig")) if p.parent.name == "common"), None)
+        if out_root.is_dir()
+        else None
+    )
+    if canonical is not None:
+        shutil.copy2(canonical, ctx.defconfig_path)
+        ok(f"gki_defconfig canonicalized (from {canonical.parent.name}/defconfig)")
+    elif probe_rc != 0:
         if probe_log.is_file():
             for line in probe_log.read_text(encoding="utf-8", errors="replace").splitlines()[-50:]:
                 print(line, flush=True)
         fail("Canonical defconfig not found — config pass may have failed early")
+    else:
+        ok("gki_defconfig already canonical")
 
-    shutil.copy2(canonical, ctx.defconfig_path)
-    ok(f"gki_defconfig canonicalized (from {canonical.parent.name}/defconfig)")
+    if prune_disabled_rust_modules(ctx.defconfig_path, ctx.kernel_src / "modules.bzl"):
+        log("CONFIG_RUST disabled under current LTO+BTF — pruned Rust modules from modules.bzl")
 
     log("Applying KaBI patches...")
     apply_kabi_patches(ctx)

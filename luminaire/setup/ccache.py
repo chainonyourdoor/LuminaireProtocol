@@ -9,21 +9,15 @@ from __future__ import annotations
 
 import os
 import shutil
-import stat
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, git_quiet, github_env, log, ok, retry_rc, run, run_quiet
+from luminaire.proc import fail, git_quiet, github_env, log, make_executable, ok, retry_rc, run, run_quiet
 from luminaire.setup.deps import wait_for_apt
 
 CCACHE_ECS_REPO = "https://github.com/cctv18/ccache-ECS"
 CCACHE_ECS_TAG = "ccache-ECS-v1.0"
 CCACHE_SLOPPINESS = "sloppiness = include_file_ctime,include_file_mtime,pch_defines,file_macro,time_macros"
-
-
-def _make_executable(path: Path) -> None:
-    mode = path.stat().st_mode
-    path.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
 def setup_ccache(ctx: BuildContext) -> None:
@@ -36,7 +30,7 @@ def setup_ccache(ctx: BuildContext) -> None:
     if cache_bin.is_file():
         log("Restoring ccache-ECS from cache...")
         shutil.copy2(cache_bin, ctx.tool_ccache_bin)
-        _make_executable(ctx.tool_ccache_bin)
+        make_executable(ctx.tool_ccache_bin)
         ok(f"ccache-ECS restored ({ctx.cache_freshness_note()})")
     else:
         wait_for_apt(ctx)
@@ -68,8 +62,8 @@ def setup_ccache(ctx: BuildContext) -> None:
         built_bin = build_dir / "ccache"
         shutil.copy2(built_bin, cache_bin)
         shutil.copy2(built_bin, ctx.tool_ccache_bin)
-        _make_executable(cache_bin)
-        _make_executable(ctx.tool_ccache_bin)
+        make_executable(cache_bin)
+        make_executable(ctx.tool_ccache_bin)
         shutil.rmtree(src_dir, ignore_errors=True)
         shutil.rmtree(build_dir, ignore_errors=True)
         ok("ccache-ECS built and cached")

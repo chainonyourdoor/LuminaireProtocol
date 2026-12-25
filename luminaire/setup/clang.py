@@ -12,7 +12,6 @@ import hashlib
 import os
 import re
 import shutil
-import stat
 import tempfile
 from pathlib import Path
 
@@ -25,7 +24,9 @@ from luminaire.proc import (
     http_fetch_text,
     latest_release_asset_url,
     log,
+    make_executable,
     ok,
+    parse_clang_version,
     retry_rc,
     run,
     run_split,
@@ -83,7 +84,7 @@ def _download_neutron(dest: Path) -> None:
     log("Downloading Neutron Clang via antman...")
     antman = dest / "antman"
     download_file("https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman", antman)
-    antman.chmod(antman.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    make_executable(antman)
     if not retry_rc(3, lambda: run([str(antman), "-S"], cwd=dest, check=False).returncode):
         fail("Neutron: antman sync failed!")
     if run([str(antman), "--patch=glibc"], cwd=dest, check=False).returncode != 0:
@@ -213,7 +214,7 @@ def setup_clang(ctx: BuildContext) -> None:
         _copy_tree(cache_dir, ctx.tool_clang_dir)
         for entry in (ctx.tool_clang_dir / "bin").iterdir():
             if entry.is_file():
-                entry.chmod(entry.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+                make_executable(entry)
         if neutron_cache.is_dir() and not neutron_home.exists():
             _copy_tree(neutron_cache, neutron_home)
         if run_split([str(ctx.tool_clang_dir / "bin" / "clang"), "--version"]).returncode == 0:
@@ -242,10 +243,10 @@ def setup_clang(ctx: BuildContext) -> None:
         _provide_lld_runtime(ctx.tool_clang_dir)
 
     ver_out = run_split([str(ctx.tool_clang_dir / "bin" / "clang"), "--version"])
-    match = re.search(r"clang version ([0-9]+\.[0-9]+\.[0-9]+)", ver_out.stdout + ver_out.stderr)
+    ver = parse_clang_version(ver_out.stdout + ver_out.stderr)
     brand = CLANG_BRANDS.get(ctx.clang_variant, f"{ctx.clang_variant} Clang")
-    if match:
-        ctx.compiler_string = f"{brand} {match.group(1)}"
+    if ver:
+        ctx.compiler_string = f"{brand} {ver}"
     else:
         ctx.compiler_string = brand
         warn("Could not parse Clang version from --version output")
@@ -266,7 +267,7 @@ def setup_clang(ctx: BuildContext) -> None:
             f'#!/usr/bin/env bash\nexec "{ctx.tool_ccache_bin}" "{real_bin}" "$@"\n',
             encoding="utf-8",
         )
-        wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        make_executable(wrapper)
 
     os.environ["PATH"] = f"{ctx.tool_ccache_wrappers}:{os.environ['PATH']}"
     github_path(ctx.tool_ccache_wrappers)

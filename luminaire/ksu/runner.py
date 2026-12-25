@@ -16,9 +16,11 @@ from pathlib import Path
 
 from luminaire.context import BuildContext, format_ksu_version
 from luminaire.ksu.mirrors import mirror_clone, mirror_commit_patch
-from luminaire.patch import apply_patch
+from luminaire.patch import apply_patch, kconfig_add_source
 from luminaire.proc import fail, github_env, group, log, mark_stage_ok, ok, run_split, warn
 from luminaire.registry import load_feature_module
+
+UAPI_VERSION_RE = re.compile(r"(KERNEL_SU_UAPI_VERSION(?:\s*[=,]\s*|\s+))([0-9]+)")
 
 def verify_pinned_ref(label: str, repo_dir: Path, expected: str) -> None:
     if not re.match(r"^[0-9a-f]{7,40}$", expected):
@@ -32,7 +34,7 @@ def verify_pinned_ref(label: str, repo_dir: Path, expected: str) -> None:
     ok(f"{label}: pin verified ({actual[:12]})")
 
 
-def ksu_fall_back_to_pin(ctx: BuildContext, key: str, target_dir: Path) -> str:
+def ksu_fall_back_to_pin(ctx: BuildContext, key: str, target_dir: Path | None = None) -> str:
     ref_var = f"{key.upper()}_REF"
     cand_var = f"CANDIDATE_{key.upper()}"
     if os.environ.get(cand_var, "false") != "true":
@@ -44,7 +46,8 @@ def ksu_fall_back_to_pin(ctx: BuildContext, key: str, target_dir: Path) -> str:
     if not pin:
         return ""
     warn(f"{key}: candidate {os.environ.get(ref_var, '')[:12]} unreachable — falling back to pin {pin[:12]}")
-    shutil.rmtree(target_dir, ignore_errors=True)
+    if target_dir is not None:
+        shutil.rmtree(target_dir, ignore_errors=True)
     os.environ[ref_var] = pin
     os.environ[cand_var] = "false"
     github_env(ref_var, pin)
@@ -76,9 +79,7 @@ def ksu_wire(ctx: BuildContext, ksu_dir: Path) -> None:
         driver_makefile.write_text(mk_text.rstrip("\n") + "\nobj-$(CONFIG_KSU) += kernelsu/\n", encoding="utf-8")
 
     driver_kconfig = driver_dir / "Kconfig"
-    kc_text = driver_kconfig.read_text(encoding="utf-8", errors="replace")
-    if 'source "drivers/kernelsu/Kconfig"' not in kc_text:
-        driver_kconfig.write_text(kc_text.replace("endmenu", 'source "drivers/kernelsu/Kconfig"\nendmenu', 1), encoding="utf-8")
+    kconfig_add_source(driver_kconfig, "drivers/kernelsu/Kconfig", "KernelSU")
 
     if (
         not link_path.is_symlink()
@@ -111,8 +112,8 @@ def ksu_uapi_version(ksu_dir: Path) -> str:
     supercall_h = ksu_dir / "uapi" / "supercall.h"
     if not supercall_h.is_file():
         return ""
-    match = re.search(r"KERNEL_SU_UAPI_VERSION(?:\s*[=,]\s*|\s+)([0-9]+)", supercall_h.read_text(errors="replace"))
-    return match.group(1) if match else ""
+    match = UAPI_VERSION_RE.search(supercall_h.read_text(errors="replace"))
+    return match.group(2) if match else ""
 
 
 def ksu_resolve_tag(ctx: BuildContext, default_tag: str, rev: str = "HEAD") -> None:
@@ -135,6 +136,11 @@ def ksu_apply_pinned_commit(ctx: BuildContext, key: str, offset: int, label: str
         fail(f"{label}: no {key} ref resolved!")
     suffix = "" if offset == 0 else f"~{offset}"
     patch_text = mirror_commit_patch(key, ref, offset, ctx.features)
+    if not patch_text.strip():
+        fallback = ksu_fall_back_to_pin(ctx, key)
+        if fallback:
+            ref = fallback
+            patch_text = mirror_commit_patch(key, ref, offset, ctx.features)
     if not patch_text.strip():
         fail(f"{label}: failed to read {ref[:12]}{suffix} from the mirror!")
     log(f"{label}: {ref[:12]}{suffix} from mirror")

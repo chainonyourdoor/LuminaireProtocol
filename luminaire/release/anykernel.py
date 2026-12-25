@@ -36,7 +36,7 @@ def package_anykernel(ctx: BuildContext) -> None:
     ak3_cache = ctx.home / "ak3-cache"
 
     shutil.rmtree(ctx.tool_ak3_dir, ignore_errors=True)
-    if ctx.use_ak3_cache and ak3_cache.is_dir() and any(ak3_cache.iterdir()):
+    if ctx.use_ak3_cache and (ak3_cache / "anykernel.sh").is_file():
         ctx.tool_ak3_dir.mkdir(parents=True, exist_ok=True)
         run(["cp", "-a", f"{ak3_cache}/.", f"{ctx.tool_ak3_dir}/"])
         ok(f"AnyKernel3 restored from cache ({ctx.cache_freshness_note()})")

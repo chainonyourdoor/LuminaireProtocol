@@ -50,8 +50,8 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
         warn("mm/vmscan.c not found, skipping mglru")
         return False
     text = vmscan.read_text(encoding="utf-8", errors="replace")
-    if not re.search(r"^static ssize_t store_enabled\(struct kobject \*kobj,", text, re.M):
-        warn("store_enabled() not found in this kernel's shape — MGLRU doesn't exist here or its shape changed, skipping")
+    if not re.search(r"^static ssize_t (?:store_enabled|enabled_store)\(struct kobject \*kobj,", text, re.M):
+        warn("store_enabled()/enabled_store() not found in this kernel's shape — MGLRU doesn't exist here or its shape changed, skipping")
         return False
     patch_mglru_vmscan(vmscan)
     return True

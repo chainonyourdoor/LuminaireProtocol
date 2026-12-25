@@ -318,10 +318,14 @@ def _push_proposal_branch(
         manifest_file = tree / manifest_rel
         data = _load_manifest(manifest_file)
         entry = data.setdefault(key, {"pin": "", "skip": []})
+        if ref in entry.get("skip", []):
+            return False
         skip = list(dict.fromkeys([*entry.get("skip", []), ref]))
         entry["skip"] = skip
         _save_manifest(manifest_file, data)
         git("add", manifest_rel, cwd=tree, env=git_env)
+        if run_split(["git", "diff", "--cached", "--quiet"], cwd=tree, env=git_env).returncode == 0:
+            return False
         git(
             "commit", "-q", "--no-gpg-sign",
             "-m", f"CHECKPOINT: skip {_component_label(key, features)} {ref[:7]} ({kernel_version})",
@@ -475,6 +479,9 @@ def run_checkpoint_engine(root_dir: Path, raw_outcome: str, components: list[str
                 continue
             if key.startswith("susfs_") and os.environ.get("CHECKPOINT_ROOT_OK", "false") != "true":
                 log(f"checkpoint: {key} candidate {ref[:12]} left untouched — build failed in the root solution step before SuSFS was applied, {tail}")
+                continue
+            if ref in local_manifest.get(key, {}).get("skip", []):
+                log(f"checkpoint: {key} candidate {ref[:12]} is already in the skip list — skipping duplicate proposal")
                 continue
 
             warn(f"checkpoint: {key} candidate {ref[:12]} failed on kernel {kernel_version} — not skipped yet, opening proposal for approval")

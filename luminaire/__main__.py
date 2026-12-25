@@ -40,7 +40,7 @@ from luminaire.release.anykernel import package_anykernel, prepare_ak3_cache
 from luminaire.release.telegram import run_post, stage_post
 from luminaire.setup.ccache import setup_ccache
 from luminaire.setup.clang import setup_clang
-from luminaire.setup.deps import start_apt_install, wait_for_apt
+from luminaire.setup.deps import cleanup_apt_install, start_apt_install, wait_for_apt
 
 
 def _root_dir() -> Path:
@@ -76,9 +76,12 @@ def _stage_setup(ctx: BuildContext) -> None:
         )
     with group("Toolchain & Dependencies"):
         start_apt_install(ctx)
-        setup_ccache(ctx)
-        setup_clang(ctx)
-        wait_for_apt(ctx)
+        try:
+            setup_ccache(ctx)
+            setup_clang(ctx)
+            wait_for_apt(ctx)
+        finally:
+            cleanup_apt_install(ctx)
     ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
     ctx.save_state()
@@ -213,20 +216,23 @@ def cmd_prepare(_args: argparse.Namespace) -> None:
         f"{ctx.build_system} ({ctx.clang_variant}) | CPU: {os.cpu_count() or 1} | RAM: {_ram_total()}"
     )
 
-    with group("Setup"):
-        start_apt_install(ctx)
-        setup_ccache(ctx)
-        setup_clang(ctx)
+    try:
+        with group("Setup"):
+            start_apt_install(ctx)
+            setup_ccache(ctx)
+            setup_clang(ctx)
 
-    ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
-    ctx.out_dir.mkdir(parents=True, exist_ok=True)
+        ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
+        ctx.out_dir.mkdir(parents=True, exist_ok=True)
 
-    with group("Pre-warm Caches"):
-        download_kernel_source(ctx, prepare_only=True)
-        prepare_ak3_cache(ctx)
+        with group("Pre-warm Caches"):
+            download_kernel_source(ctx, prepare_only=True)
+            prepare_ak3_cache(ctx)
 
-    with group("Finalize"):
-        wait_for_apt(ctx)
+        with group("Finalize"):
+            wait_for_apt(ctx)
+    finally:
+        cleanup_apt_install(ctx)
 
     ok(f"Environment ready ({ctx.android_version}-{ctx.kernel_version})")
 

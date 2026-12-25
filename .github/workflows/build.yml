@@ -358,7 +358,17 @@ jobs:
           merge-multiple: true
           skip-decompress: true
 
+      - name: "Check Staged Artifacts"
+        id: check-stage
+        run: |
+          if [ -n "$(find /tmp/post-stage -type f -name '*.zip' -print -quit 2>/dev/null)" ]; then
+            echo "has_zips=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_zips=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: "Start Local Bot API"
+        if: steps.check-stage.outputs.has_zips == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_API_ID:    ${{ secrets.TELEGRAM_API_ID }}
@@ -380,6 +390,7 @@ jobs:
           exit 1
 
       - name: "Send Telegram Post"
+        if: steps.check-stage.outputs.has_zips == 'true'
         env:
           TELEGRAM_API_BASE:         http://localhost:8081
           TELEGRAM_BOT_TOKEN:        ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -398,5 +409,5 @@ jobs:
         run: python3 -m luminaire post
 
       - name: "Stop Local Bot API"
-        if: always()
+        if: always() && steps.check-stage.outputs.has_zips == 'true'
         run: docker rm -f tg-bot-api || true

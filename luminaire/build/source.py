@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import os
 import shutil
-import stat
 import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.registry import KERNEL_SOURCE_OWNER, kernel_source_repo, kernel_source_url
-from luminaire.proc import download_file, fail, git, git_quiet, log, ok, retry_rc, run, run_quiet
+from luminaire.proc import download_file, fail, git, git_quiet, log, make_executable, ok, retry_rc, run, run_quiet
 
 
 def _download_make_source(ctx: BuildContext) -> None:
@@ -57,7 +56,7 @@ def _ensure_repo_tool(ctx: BuildContext) -> str:
         tmp_path = Path(tmp.name)
     try:
         download_file("https://storage.googleapis.com/git-repo-downloads/repo", tmp_path)
-        tmp_path.chmod(tmp_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        make_executable(tmp_path)
         target = Path("/usr/local/bin/repo")
         if run(["sudo", "install", "-m", "755", str(tmp_path), str(target)], check=False).returncode == 0:
             return str(target)
@@ -65,7 +64,7 @@ def _ensure_repo_tool(ctx: BuildContext) -> str:
         local_bin.mkdir(parents=True, exist_ok=True)
         local_target = local_bin / "repo"
         shutil.copy2(tmp_path, local_target)
-        local_target.chmod(local_target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        make_executable(local_target)
         os.environ["PATH"] = f"{local_bin}:{os.environ.get('PATH', '')}"
         return str(local_target)
     finally:

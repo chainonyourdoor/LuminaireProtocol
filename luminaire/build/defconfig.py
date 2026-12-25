@@ -19,6 +19,9 @@ RE_CONFIG_UNSET = re.compile(r"^# (CONFIG_[A-Za-z0-9_]+) is not set$")
 
 def _scripts_config(ctx: BuildContext, *args: str) -> str:
     proc = run_split([str(ctx.kernel_src / "scripts" / "config"), "--file", str(ctx.out_dir / ".config"), *args])
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()
+        fail(f"scripts/config {' '.join(args)} failed{f': {detail}' if detail else ''}")
     return proc.stdout.strip()
 
 
@@ -59,15 +62,15 @@ def apply_defconfig_make(ctx: BuildContext) -> None:
 
     ok("Luminaire defconfig applied")
 
-    if ctx.bbg_enabled:
+    for module in ctx.lsm_append:
         current_lsm = _scripts_config(ctx, "--state", "CONFIG_LSM").strip('"')
         if not current_lsm or current_lsm == "undef":
-            warn("BBG: CONFIG_LSM state unknown — skipping LSM patch")
-        elif "baseband_guard" in current_lsm.split(","):
-            skip("BBG: baseband_guard already in CONFIG_LSM")
+            fail(f"LSM: CONFIG_LSM state unknown — cannot append {module}")
+        if module in current_lsm.split(","):
+            skip(f"LSM: {module} already in CONFIG_LSM")
         else:
-            _scripts_config(ctx, "--set-str", "CONFIG_LSM", f"{current_lsm},baseband_guard")
-            ok("BBG: baseband_guard appended to CONFIG_LSM")
+            _scripts_config(ctx, "--set-str", "CONFIG_LSM", f"{current_lsm},{module}")
+            ok(f"LSM: {module} appended to CONFIG_LSM")
 
 
 def apply_fragment_to_defconfig(defconfig: Path, fragment: Path) -> None:
@@ -139,21 +142,29 @@ def apply_defconfig_kleaf(ctx: BuildContext) -> None:
         ctx.defconfig_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         ok("LTO: FULL (uncompressed debug info)")
 
-    if not ctx.bbg_enabled:
+    if not ctx.lsm_append:
         return
 
-    log("BBG: patching CONFIG_LSM before config pass...")
+    log("LSM: patching CONFIG_LSM before config pass...")
     content = ctx.defconfig_path.read_text(encoding="utf-8", errors="replace")
     match = re.search(r'^CONFIG_LSM="([^"]+)"', content, re.M)
     current_lsm = match.group(1) if match else extract_default_lsm(ctx.kernel_src / "security" / "Kconfig")
     if not current_lsm:
-        fail("BBG: could not determine CONFIG_LSM default from security/Kconfig!")
+        fail("LSM: could not determine CONFIG_LSM default from security/Kconfig!")
 
-    if "baseband_guard" in current_lsm.split(","):
-        skip("BBG: baseband_guard already in CONFIG_LSM")
+    modules = current_lsm.split(",")
+    added: list[str] = []
+    for module in ctx.lsm_append:
+        if module in modules:
+            skip(f"LSM: {module} already in CONFIG_LSM")
+        else:
+            modules.append(module)
+            added.append(module)
+
+    if not added:
         return
 
     lines = [line for line in content.splitlines() if not line.startswith("CONFIG_LSM=")]
-    lines.append(f'CONFIG_LSM="{current_lsm},baseband_guard"')
+    lines.append(f'CONFIG_LSM="{",".join(modules)}"')
     ctx.defconfig_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    ok("BBG: baseband_guard appended to CONFIG_LSM")
+    ok(f"LSM: {', '.join(added)} appended to CONFIG_LSM")

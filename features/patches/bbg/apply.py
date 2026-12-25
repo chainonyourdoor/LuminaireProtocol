@@ -16,5 +16,6 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
     if not (ctx.kernel_src / "security" / "baseband-guard").is_symlink():
         fail("BBG: inject failed — security/baseband-guard symlink not found!")
     gki_defconfig_enable(ctx, "CONFIG_BBG")
-    ctx.bbg_enabled = True
+    if "baseband_guard" not in ctx.lsm_append:
+        ctx.lsm_append.append("baseband_guard")
     ok("BBG: integrated (CONFIG_LSM deferred to defconfig)")

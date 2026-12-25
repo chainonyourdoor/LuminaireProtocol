@@ -10,6 +10,8 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
+import stat
 import subprocess
 import tempfile
 import time
@@ -316,6 +318,15 @@ def latest_release_asset_url(repo: str, suffix: str) -> str:
         if name.endswith(suffix):
             return asset.get("browser_download_url", "")
     return ""
+
+
+def make_executable(path: Path) -> None:
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def parse_clang_version(output: str) -> str:
+    match = re.search(r"clang version ([0-9]+\.[0-9]+\.[0-9]+)", output)
+    return match.group(1) if match else ""
 
 
 def git(
