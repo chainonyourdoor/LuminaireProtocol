@@ -82,9 +82,12 @@ def run_device(ctx: BuildContext) -> None:
     device = ctx.features.device_name
     if not device:
         return
+    os.environ["DEVICE_NAME"] = device
+    patches = ctx.features.device_patches()
+    if not patches:
+        return
     with group(f"Device ({device})"):
-        os.environ["DEVICE_NAME"] = device
-        for feature, meta in ctx.features.device_patches().items():
+        for feature, meta in patches.items():
             versions = meta.get("versions", [])
             if ctx.kernel_version not in versions:
                 skip(f"{feature}: not available for kernel {ctx.kernel_version}")
