@@ -50,12 +50,12 @@
     "skip": []
   },
   "finasu": {
-    "pin": "e46eba62b6faee312deaaffb922f568bb864aa89",
+    "pin": "4cf2a460bd1ca8e25ed53bb504e1a6961fd8f253",
     "skip": [],
-    "version": 33449
+    "version": 33458
   },
   "susfs_finasu": {
-    "pin": "5391c3b97e52e2b3554893cec6ee57f9f921dd61",
+    "pin": "07b2a14499589df95de0cec1acb9d65054ba118e",
     "skip": []
   },
   "midorisu": {
