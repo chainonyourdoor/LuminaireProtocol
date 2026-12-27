@@ -63,7 +63,7 @@ index 341dfa5dd..3d17118d0 100644
  	ANDROID_KABI_RESERVE(6);
 diff --git a/include/linux/sched/bore.h b/include/linux/sched/bore.h
 new file mode 100644
-index 000000000..2d7944e36
+index 000000000..0dfb7e460
 --- /dev/null
 +++ b/include/linux/sched/bore.h
 @@ -0,0 +1,59 @@
@@ -81,7 +81,7 @@ index 000000000..2d7944e36
 +#define SCHED_BORE_AUTHOR   "Masahito Suzuki"
 +#define SCHED_BORE_PROGNAME "BORE CPU Scheduler modification"
 +
-+#define SCHED_BORE_VERSION  "7.0.1"
++#define SCHED_BORE_VERSION  "7.0.2"
 +
 +extern u8   __read_mostly sched_bore;
 +DECLARE_STATIC_KEY_TRUE(sched_bore_key);
@@ -196,7 +196,7 @@ index 1436f4e6a..9d9922a23 100644
  	}
  	list_del_rcu(&p->thread_group);
 diff --git a/kernel/fork.c b/kernel/fork.c
-index 71e4902c6..26719177b 100644
+index 336791e13..5cd1c645d 100644
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
 @@ -109,6 +109,10 @@
@@ -210,7 +210,7 @@ index 71e4902c6..26719177b 100644
  #include <trace/events/sched.h>
  
  #define CREATE_TRACE_POINTS
-@@ -2690,6 +2694,11 @@ __latent_entropy struct task_struct *copy_process(
+@@ -2693,6 +2697,11 @@ __latent_entropy struct task_struct *copy_process(
  	p->start_time = ktime_get_ns();
  	p->start_boottime = ktime_get_boottime_ns();
  
@@ -222,7 +222,7 @@ index 71e4902c6..26719177b 100644
  	/*
  	 * Make it visible to the rest of the system, but dont wake it up yet.
  	 * Need tasklist lock for parent etc handling!
-@@ -2769,7 +2778,11 @@ __latent_entropy struct task_struct *copy_process(
+@@ -2772,7 +2781,11 @@ __latent_entropy struct task_struct *copy_process(
  			 */
  			p->signal->has_child_subreaper = p->real_parent->signal->has_child_subreaper ||
  							 p->real_parent->signal->is_child_subreaper;
@@ -274,10 +274,10 @@ index ff1738cec..e62928037 100644
  obj-$(CONFIG_ANDROID_VENDOR_HOOKS) += vendor_hooks.o
 diff --git a/kernel/sched/bore.c b/kernel/sched/bore.c
 new file mode 100644
-index 000000000..90cfb00cb
+index 000000000..d2be13958
 --- /dev/null
 +++ b/kernel/sched/bore.c
-@@ -0,0 +1,537 @@
+@@ -0,0 +1,538 @@
 +/*
 + *  Burst-Oriented Response Enhancer (BORE) CPU Scheduler
 + *  Copyright (C) 2021-2025 Masahito Suzuki <firelzrd@gmail.com>
@@ -501,6 +501,7 @@ index 000000000..90cfb00cb
 +		struct task_struct *child;
 +		u32 count = 0, total = 0, scan_count = 0;
 +		for_each_child_task(parent, child) {
++			if (rcu_access_pointer(child->real_parent) != parent) break;
 +			if (count >= BURST_CACHE_SAMPLE_LIMIT) break;
 +			if (scan_count++ >= BURST_CACHE_SCAN_LIMIT) break;
 +
@@ -538,17 +539,15 @@ index 000000000..90cfb00cb
 +		struct task_struct *direct_child;
 +		u32 count = 0, total = 0, scan_count = 0;
 +		for_each_child_task(ancestor, direct_child) {
++			if (rcu_access_pointer(direct_child->real_parent) != ancestor) break;
 +			if (count >= BURST_CACHE_SAMPLE_LIMIT) break;
 +			if (scan_count++ >= BURST_CACHE_SCAN_LIMIT) break;
 +
 +			struct task_struct *descendant = direct_child;
-+			while (count_children_upto2(descendant) == 1) {
-+				struct task_struct *next_descendant =
-+					list_first_or_null_rcu(&descendant->children,
-+											struct task_struct, sibling);
-+				if (!next_descendant) break;
-+				descendant = next_descendant;
-+			}
++			for (struct task_struct *next_descendant;
++					(next_descendant = list_first_or_null_rcu(
++						&descendant->children, struct task_struct, sibling));
++					descendant = next_descendant) {}
 +
 +			if (!task_is_bore_eligible(descendant)) continue;
 +			count++;
@@ -610,6 +609,8 @@ index 000000000..90cfb00cb
 +	p->se.bore_credit_sleep  = 0;
 +	ctx->stop_update      = false;
 +	ctx->futex_waiting    = false;
++	p->se.bore_subtree.value = 0;
++	p->se.bore_group.value   = 0;
 +	update_penalty(p);
 +	rcu_read_unlock();
 +}
@@ -656,12 +657,12 @@ index 000000000..90cfb00cb
 +}
 +
 +static void readjust_all_task_weights(void) {
-+	struct task_struct *task;
++	struct task_struct *process, *task;
 +	struct rq *rq;
 +	struct rq_flags rf;
 +
 +	write_lock_irq(&tasklist_lock);
-+	for_each_process(task) {
++	for_each_process_thread(process, task) {
 +		if (!task_is_bore_eligible(task)) continue;
 +		rq = task_rq_lock(task, &rf);
 +		update_rq_clock(rq);
@@ -831,7 +832,7 @@ index 99bdd96f4..d6679d735 100644
  
  #ifdef CONFIG_CGROUP_CPUACCT
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
-index 7452f67e5..e1214f091 100644
+index 6128f3057..72f15f244 100644
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
 @@ -100,6 +100,10 @@
@@ -977,7 +978,7 @@ index 2c1248e33..bf7e76ae6 100644
  	P(se.avg.runnable_sum);
  	P(se.avg.util_sum);
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index 2bf74b762..862d385b8 100644
+index 2bf74b762..6bd00c19d 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
 @@ -62,6 +62,10 @@
@@ -1128,7 +1129,7 @@ index 2bf74b762..862d385b8 100644
  	/*
  	 * When joining the competition; the exisiting tasks will be,
  	 * on average, halfway through their slice, as such start tasks
-@@ -5303,10 +5357,28 @@ place_entity(struct cfs_rq *cfs_rq, struct sched_entity *se, int flags)
+@@ -5303,10 +5357,24 @@ place_entity(struct cfs_rq *cfs_rq, struct sched_entity *se, int flags)
  	if (sched_feat(PLACE_DEADLINE_INITIAL) && (flags & ENQUEUE_INITIAL))
  		vslice /= 2;
  
@@ -1146,18 +1147,14 @@ index 2bf74b762..862d385b8 100644
 +	    entity_is_task(se) && (flags & ENQUEUE_WAKEUP)) {
 +		u64 credit = bore_credit_ns(task_of(se));
 +
-+		if (credit) {
-+			u64 vcredit = calc_delta_fair(credit, se);
-+
-+			if (se->deadline > vcredit)
-+				se->deadline -= vcredit;
-+		}
++		if (credit && se->deadline > credit)
++			se->deadline -= credit;
 +	}
 +#endif /* CONFIG_SCHED_BORE */
  	trace_android_rvh_place_entity(cfs_rq, se, flags, &vruntime);
  }
  
-@@ -6885,6 +6957,15 @@ static void dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
+@@ -6885,6 +6953,15 @@ static void dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
  	bool was_sched_idle = sched_idle_rq(rq);
  
  	util_est_dequeue(&rq->cfs, p);
@@ -1173,7 +1170,7 @@ index 2bf74b762..862d385b8 100644
  
  	for_each_sched_entity(se) {
  		cfs_rq = cfs_rq_of(se);
-@@ -8369,6 +8450,37 @@ static void set_next_buddy(struct sched_entity *se)
+@@ -8369,6 +8446,37 @@ static void set_next_buddy(struct sched_entity *se)
  	}
  }
  
@@ -1211,7 +1208,7 @@ index 2bf74b762..862d385b8 100644
  /*
   * Preempt the current task with a newly woken task if needed:
   */
-@@ -8449,6 +8561,11 @@ static void check_preempt_wakeup(struct rq *rq, struct task_struct *p, int wake_
+@@ -8449,6 +8557,11 @@ static void check_preempt_wakeup(struct rq *rq, struct task_struct *p, int wake_
  	if (ignore)
  		return;
  
@@ -1223,7 +1220,7 @@ index 2bf74b762..862d385b8 100644
  	/*
  	 * XXX pick_eevdf(cfs_rq) != se ?
  	 */
-@@ -8679,16 +8796,25 @@ static void yield_task_fair(struct rq *rq)
+@@ -8679,16 +8792,25 @@ static void yield_task_fair(struct rq *rq)
  	/*
  	 * Are we the only task in the tree?
  	 */
@@ -1249,21 +1246,23 @@ index 2bf74b762..862d385b8 100644
  	/*
  	 * Tell update_rq_clock() that we've just updated,
  	 * so we don't do microscopic update in schedule()
-@@ -12961,6 +13087,9 @@ static void switched_from_fair(struct rq *rq, struct task_struct *p)
+@@ -12961,6 +13083,11 @@ static void switched_from_fair(struct rq *rq, struct task_struct *p)
  static void switched_to_fair(struct rq *rq, struct task_struct *p)
  {
  	attach_task_cfs_rq(p);
 +#ifdef CONFIG_SCHED_BORE
 +	reset_task_bore(p);
++	if (!task_has_idle_policy(p))
++		reweight_task(p, effective_prio_bore(p));
 +#endif /* CONFIG_SCHED_BORE */
  
  	if (task_on_rq_queued(p)) {
  		/*
 diff --git a/kernel/sched/sched.h b/kernel/sched/sched.h
-index 52aba8d17..855836dc9 100644
+index 410c62941..f1759905b 100644
 --- a/kernel/sched/sched.h
 +++ b/kernel/sched/sched.h
-@@ -1991,7 +1991,11 @@ static inline void dirty_sched_domain_sysctl(int cpu)
+@@ -2010,7 +2010,11 @@ static inline void dirty_sched_domain_sysctl(int cpu)
  }
  #endif
  
@@ -1275,7 +1274,7 @@ index 52aba8d17..855836dc9 100644
  
  static inline const struct cpumask *task_user_cpus(struct task_struct *p)
  {
-@@ -2577,6 +2581,9 @@ extern void check_preempt_curr(struct rq *rq, struct task_struct *p, int flags);
+@@ -2596,6 +2600,9 @@ extern void check_preempt_curr(struct rq *rq, struct task_struct *p, int flags);
  extern const_debug unsigned int sysctl_sched_nr_migrate;
  extern const_debug unsigned int sysctl_sched_migration_cost;
  

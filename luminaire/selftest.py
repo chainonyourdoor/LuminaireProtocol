@@ -336,11 +336,11 @@ class PatchAndKsuTests(_IsolatedEnvCase):
     def test_resolve_versioned_patch_fallback(self) -> None:
         base = REPO_ROOT / "features" / "patches" / "bore" / "patches"
         p612 = resolve_versioned_patch(base, "6.12", "bore-v*.patch")
-        self.assertEqual(p612.name, "bore-v7.0.2.patch")
+        self.assertEqual(p612.name, "bore-v7.0.6.patch")
         p66 = resolve_versioned_patch(base, "6.6", "bore-v*.patch")
-        self.assertEqual(p66.name, "bore-v7.0.1.patch")
+        self.assertEqual(p66.name, "bore-v7.0.2.patch")
         p61 = resolve_versioned_patch(base, "6.1", "bore-v*.patch")
-        self.assertEqual(p61.name, "bore-v7.0.1.patch")
+        self.assertEqual(p61.name, "bore-v7.0.2.patch")
         self.assertTrue((REPO_ROOT / "kernel" / "kabi" / "sysvipc_below_6_12.patch").is_file())
         self.assertTrue((REPO_ROOT / "features" / "patches" / "ds4" / "patches" / "6.1" / "ds4-clones.patch").is_file())
         self.assertTrue((REPO_ROOT / "features" / "patches" / "ds4" / "patches" / "6.6" / "ds4-clones.patch").is_file())

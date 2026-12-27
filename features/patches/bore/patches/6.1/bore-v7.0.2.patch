@@ -1,10 +1,10 @@
 From: chainonyourdoor <chainonyourdoor@gmail.com>
 Date: Wed, 22 Jul 2026 00:00:00 +0000
-Subject: [PATCH] sched: BORE 7.0.1 for android14-6.1 (CFS, KABI-safe)
+Subject: [PATCH] sched: BORE 7.0.2 for android14-6.1 (CFS, KABI-safe)
 
 ---
 diff --git a/include/linux/sched.h b/include/linux/sched.h
-index fa14590d6..45c6373c7 100644
+index 3bcb02110..7311ba9cf 100644
 --- a/include/linux/sched.h
 +++ b/include/linux/sched.h
 @@ -549,6 +549,21 @@ struct sched_statistics {
@@ -61,7 +61,7 @@ index fa14590d6..45c6373c7 100644
  struct sched_rt_entity {
 diff --git a/include/linux/sched/bore.h b/include/linux/sched/bore.h
 new file mode 100644
-index 000000000..3edec3a1b
+index 000000000..77dbeff55
 --- /dev/null
 +++ b/include/linux/sched/bore.h
 @@ -0,0 +1,47 @@
@@ -79,10 +79,10 @@ index 000000000..3edec3a1b
 +#define SCHED_BORE_AUTHOR   "Masahito Suzuki"
 +#define SCHED_BORE_PROGNAME "BORE CPU Scheduler modification"
 +
-+#define SCHED_BORE_VERSION  "7.0.1"
++#define SCHED_BORE_VERSION  "7.0.2"
 +
 +/*
-+ * android14-6.1 (CFS) backport of BORE 7.0.1. The burst-penalty engine, the
++ * android14-6.1 (CFS) backport of BORE 7.0.2. The burst-penalty engine, the
 + * reweighting it drives, and the fork-time inheritance are upstream's; the
 + * per-task state lives in sched_entity's KABI-reserved slots
 + * (include/linux/sched.h).
@@ -113,7 +113,7 @@ index 000000000..3edec3a1b
 +
 +#endif /* _KERNEL_SCHED_BORE_H */
 diff --git a/init/Kconfig b/init/Kconfig
-index 0688f9b9e..b4001f5fb 100644
+index 5d6406ec1..58598bf6b 100644
 --- a/init/Kconfig
 +++ b/init/Kconfig
 @@ -1289,6 +1289,29 @@ config CHECKPOINT_RESTORE
@@ -135,7 +135,7 @@ index 0688f9b9e..b4001f5fb 100644
 +	  With a little impact to scheduling fairness, it may improve
 +	  responsiveness especially under heavy background workload.
 +
-+	  This is BORE 7.0.1 (firelzrd/bore-scheduler) backported to the
++	  This is BORE 7.0.2 (firelzrd/bore-scheduler) backported to the
 +	  android14-6.1 CFS scheduler: the burst penalty reweights the task
 +	  and is inherited at fork; the per-task state lives in GKI
 +	  KABI-reserved sched_entity slots, so the vendor ABI (module_layout)
@@ -147,7 +147,7 @@ index 0688f9b9e..b4001f5fb 100644
  	bool "Automatic process group scheduling"
  	select CGROUPS
 diff --git a/kernel/exit.c b/kernel/exit.c
-index 75d51907b..44cdf5dd7 100644
+index 5038aa978..c191c298f 100644
 --- a/kernel/exit.c
 +++ b/kernel/exit.c
 @@ -131,7 +131,11 @@ static void __unhash_process(struct task_struct *p, bool group_dead)
@@ -163,7 +163,7 @@ index 75d51907b..44cdf5dd7 100644
  	}
  	list_del_rcu(&p->thread_group);
 diff --git a/kernel/fork.c b/kernel/fork.c
-index a3c709d2f..d83485117 100644
+index 77072dcd5..9f9e8b9ce 100644
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
 @@ -107,6 +107,10 @@
@@ -177,7 +177,7 @@ index a3c709d2f..d83485117 100644
  #include <trace/events/sched.h>
  
  #define CREATE_TRACE_POINTS
-@@ -2613,6 +2617,11 @@ static __latent_entropy struct task_struct *copy_process(
+@@ -2619,6 +2623,11 @@ static __latent_entropy struct task_struct *copy_process(
  	p->start_time = ktime_get_ns();
  	p->start_boottime = ktime_get_boottime_ns();
  
@@ -189,7 +189,7 @@ index a3c709d2f..d83485117 100644
  	/*
  	 * Make it visible to the rest of the system, but dont wake it up yet.
  	 * Need tasklist lock for parent etc handling!
-@@ -2686,7 +2695,11 @@ static __latent_entropy struct task_struct *copy_process(
+@@ -2692,7 +2701,11 @@ static __latent_entropy struct task_struct *copy_process(
  			 */
  			p->signal->has_child_subreaper = p->real_parent->signal->has_child_subreaper ||
  							 p->real_parent->signal->is_child_subreaper;
@@ -230,16 +230,16 @@ index ff1738cec..1ae9325cf 100644
 +obj-$(CONFIG_SCHED_BORE) += bore.o
 diff --git a/kernel/sched/bore.c b/kernel/sched/bore.c
 new file mode 100644
-index 000000000..5ccf30c93
+index 000000000..025477efe
 --- /dev/null
 +++ b/kernel/sched/bore.c
-@@ -0,0 +1,383 @@
+@@ -0,0 +1,384 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + *  Burst-Oriented Response Enhancer (BORE) CPU Scheduler
 + *  Copyright (C) 2021-2025 Masahito Suzuki <firelzrd@gmail.com>
 + *
-+ *  android14-6.1 (CFS) backport of BORE 7.0.1: the burst-penalty engine, the
++ *  android14-6.1 (CFS) backport of BORE 7.0.2: the burst-penalty engine, the
 + *  reweighting it drives and the fork-time burst inheritance, on CFS.
 + */
 +#include <linux/cpuset.h>
@@ -413,6 +413,7 @@ index 000000000..5ccf30c93
 +		struct task_struct *child;
 +		u32 count = 0, total = 0, scan_count = 0;
 +		for_each_child_task(parent, child) {
++			if (rcu_access_pointer(child->real_parent) != parent) break;
 +			if (count >= BURST_CACHE_SAMPLE_LIMIT) break;
 +			if (scan_count++ >= BURST_CACHE_SCAN_LIMIT) break;
 +
@@ -451,18 +452,16 @@ index 000000000..5ccf30c93
 +		struct task_struct *direct_child;
 +		u32 count = 0, total = 0, scan_count = 0;
 +		for_each_child_task(ancestor, direct_child) {
++			if (rcu_access_pointer(direct_child->real_parent) != ancestor) break;
 +			struct task_struct *descendant = direct_child;
 +
 +			if (count >= BURST_CACHE_SAMPLE_LIMIT) break;
 +			if (scan_count++ >= BURST_CACHE_SCAN_LIMIT) break;
 +
-+			while (count_children_upto2(descendant) == 1) {
-+				struct task_struct *next_descendant =
-+					list_first_or_null_rcu(&descendant->children,
-+											struct task_struct, sibling);
-+				if (!next_descendant) break;
-+				descendant = next_descendant;
-+			}
++			for (struct task_struct *next_descendant;
++					(next_descendant = list_first_or_null_rcu(
++						&descendant->children, struct task_struct, sibling));
++					descendant = next_descendant) {}
 +
 +			if (!task_is_bore_eligible(descendant)) continue;
 +			count++;
@@ -524,6 +523,8 @@ index 000000000..5ccf30c93
 +	se->burst_time         = 0;
 +	se->bore_stop_update   = false;
 +	se->futex_waiting      = false;
++	se->bore_subtree.value = 0;
++	se->bore_group.value   = 0;
 +	update_penalty(p);
 +	rcu_read_unlock();
 +}
@@ -618,7 +619,7 @@ index 000000000..5ccf30c93
 +}
 +#endif /* CONFIG_SCHED_BORE */
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
-index 292a47999..2535e2273 100644
+index 3edfdf080..069a9baaf 100644
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
 @@ -95,6 +95,10 @@
@@ -632,7 +633,7 @@ index 292a47999..2535e2273 100644
  #include <trace/hooks/sched.h>
  #include <trace/hooks/dtask.h>
  #include <trace/hooks/cgroup.h>
-@@ -1295,7 +1299,11 @@ int tg_nop(struct task_group *tg, void *data)
+@@ -1306,7 +1310,11 @@ int tg_nop(struct task_group *tg, void *data)
  
  static void set_load_weight(struct task_struct *p, bool update_load)
  {
@@ -644,7 +645,7 @@ index 292a47999..2535e2273 100644
  	struct load_weight *load = &p->se.load;
  
  	/*
-@@ -4551,6 +4559,9 @@ static void __sched_fork(unsigned long clone_flags, struct task_struct *p)
+@@ -4562,6 +4570,9 @@ static void __sched_fork(unsigned long clone_flags, struct task_struct *p)
  	p->se.prev_sum_exec_runtime	= 0;
  	p->se.nr_migrations		= 0;
  	p->se.vruntime			= 0;
@@ -654,7 +655,7 @@ index 292a47999..2535e2273 100644
  	INIT_LIST_HEAD(&p->se.group_node);
  
  #ifdef CONFIG_FAIR_GROUP_SCHED
-@@ -9966,6 +9977,10 @@ void __init sched_init(void)
+@@ -10030,6 +10041,10 @@ void __init sched_init(void)
  	BUG_ON(&dl_sched_class != &stop_sched_class + 1);
  #endif
  
@@ -695,7 +696,7 @@ index 3ceee0e35..dae0d5ae4 100644
  	P(se.avg.load_sum);
  	P(se.avg.runnable_sum);
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index 5342b5600..a915ec292 100644
+index 1a8944846..be25c5a1f 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
 @@ -56,6 +56,10 @@
@@ -719,7 +720,7 @@ index 5342b5600..a915ec292 100644
  		trace_sched_stat_runtime(curtask, delta_exec, curr->vruntime);
  		cgroup_account_cputime(curtask, delta_exec);
  		account_group_exec_runtime(curtask, delta_exec);
-@@ -6269,6 +6276,15 @@ static void dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
+@@ -6273,6 +6280,15 @@ static void dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
  	int idle_h_nr_running = task_has_idle_policy(p);
  	bool was_sched_idle = sched_idle_rq(rq);
  
@@ -736,10 +737,10 @@ index 5342b5600..a915ec292 100644
  
  	for_each_sched_entity(se) {
 diff --git a/kernel/sysctl.c b/kernel/sysctl.c
-index eaa2691ca..dcd18ff93 100644
+index e1a964ef4..36fa97d7f 100644
 --- a/kernel/sysctl.c
 +++ b/kernel/sysctl.c
-@@ -1632,7 +1632,68 @@ int proc_do_static_key(struct ctl_table *table, int write,
+@@ -1641,7 +1641,68 @@ int proc_do_static_key(struct ctl_table *table, int write,
  	return ret;
  }
  
