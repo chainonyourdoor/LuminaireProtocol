@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.patch import apply_patch, apply_remote_patch, gki_defconfig_enable
+from luminaire.patch import apply_remote_patch, gki_defconfig_enable
 from luminaire.net import http_fetch_text
 from luminaire.proc import fail, ok, run_split, warn
 
@@ -41,53 +41,49 @@ def _apply_tolerant_510_sysctl(ctx: BuildContext) -> None:
             warn(f"BBRv3: {label} patch did not apply cleanly — continuing")
 
 
+def _fix_ect_permanent_flag(ctx: BuildContext) -> None:
+    tcp_h = ctx.kernel_src / "include" / "net" / "tcp.h"
+    if not tcp_h.is_file():
+        return
+    text = tcp_h.read_text(encoding="utf-8", errors="replace")
+    updated, count = re.subn(r"^(#define\s+TCP_ECN_ECT_PERMANENT\s+)3$", r"\g<1>32", text, flags=re.M)
+    if count:
+        tcp_h.write_text(updated, encoding="utf-8")
+        ok("BBRv3: TCP_ECN_ECT_PERMANENT flag corrected")
+
+
 def apply(ctx: BuildContext, feature_dir: Path) -> None:
-    base = feature_dir / "patches" / ctx.kernel_version
-    local_patch = base / f"{ctx.kernel_branch}.patch"
-    if not local_patch.is_file():
-        lts_patch = base / f"{ctx.android_version}-{ctx.kernel_version}-lts.patch"
-        if lts_patch.is_file():
-            local_patch = lts_patch
-
-    if local_patch.is_file():
-        apply_patch("BBRv3", local_patch, ctx.kernel_src, fuzz=0)
-    else:
-        patch_name = f"0001-net-tcp-backport-BBRv3-to-{ctx.android_version}-{ctx.kernel_version}.patch"
-        sysctl_src = ctx.kernel_src / "net" / "ipv4" / "sysctl_net_ipv4.c"
-        decl = "static int tcp_min_rcvbuf = 4096;"
-        detached = False
-        if sysctl_src.is_file():
-            text = sysctl_src.read_text(encoding="utf-8", errors="replace")
-            if re.search(rf"^{re.escape(decl)}$", text, re.M):
-                updated = re.sub(rf"^{re.escape(decl)}\n\n?", "", text, count=1, flags=re.M)
-                sysctl_src.write_text(updated, encoding="utf-8")
-                detached = True
-
-        apply_remote_patch("BBRv3", f"{BBRV3_PATCHES_BASE}/{patch_name}", ctx.kernel_src, fuzz=3)
-
-        if detached and sysctl_src.is_file():
-            text = sysctl_src.read_text(encoding="utf-8", errors="replace")
-            updated, count = re.subn(r"^/\* obsolete \*/$", f"{decl}\n\n/* obsolete */", text, count=1, flags=re.M)
-            if count == 0:
-                fail("BBRv3: failed to restore tcp_min_rcvbuf in sysctl_net_ipv4.c — /* obsolete */ anchor missing!")
+    patch_name = f"0001-net-tcp-backport-BBRv3-to-{ctx.android_version}-{ctx.kernel_version}.patch"
+    sysctl_src = ctx.kernel_src / "net" / "ipv4" / "sysctl_net_ipv4.c"
+    decl = "static int tcp_min_rcvbuf = 4096;"
+    detached = False
+    if sysctl_src.is_file():
+        text = sysctl_src.read_text(encoding="utf-8", errors="replace")
+        if re.search(rf"^{re.escape(decl)}$", text, re.M):
+            updated = re.sub(rf"^{re.escape(decl)}\n\n?", "", text, count=1, flags=re.M)
             sysctl_src.write_text(updated, encoding="utf-8")
-            ok("BBRv3: tcp_min_rcvbuf declaration restored")
+            detached = True
 
-    ipv4_kconfig = ctx.kernel_src / "net" / "ipv4" / "Kconfig"
-    has_bbr3_symbol = ipv4_kconfig.is_file() and bool(
-        re.search(r"^config TCP_CONG_BBR3\b", ipv4_kconfig.read_text(encoding="utf-8", errors="replace"), re.M)
+    apply_remote_patch("BBRv3", f"{BBRV3_PATCHES_BASE}/{patch_name}", ctx.kernel_src, fuzz=3)
+
+    if detached and sysctl_src.is_file():
+        text = sysctl_src.read_text(encoding="utf-8", errors="replace")
+        updated, count = re.subn(r"^/\* obsolete \*/$", f"{decl}\n\n/* obsolete */", text, count=1, flags=re.M)
+        if count == 0:
+            fail("BBRv3: failed to restore tcp_min_rcvbuf in sysctl_net_ipv4.c — /* obsolete */ anchor missing!")
+        sysctl_src.write_text(updated, encoding="utf-8")
+        ok("BBRv3: tcp_min_rcvbuf declaration restored")
+
+    _fix_ect_permanent_flag(ctx)
+
+    gki_defconfig_enable(
+        ctx,
+        "CONFIG_TCP_CONG_ADVANCED",
+        "CONFIG_TCP_CONG_BBR3",
+        "CONFIG_DEFAULT_BBR3",
+        "CONFIG_NET_SCH_DEFAULT",
+        "CONFIG_DEFAULT_FQ",
     )
-    if has_bbr3_symbol:
-        gki_defconfig_enable(ctx, "CONFIG_TCP_CONG_ADVANCED", "CONFIG_TCP_CONG_BBR3", "CONFIG_DEFAULT_BBR3")
-    else:
-        gki_defconfig_enable(
-            ctx,
-            "CONFIG_TCP_CONG_ADVANCED",
-            "CONFIG_TCP_CONG_BBR",
-            "CONFIG_DEFAULT_BBR",
-            "CONFIG_NET_SCH_DEFAULT",
-            "CONFIG_DEFAULT_FQ",
-        )
 
     if ctx.kernel_version == "5.10":
         _apply_tolerant_510_sysctl(ctx)

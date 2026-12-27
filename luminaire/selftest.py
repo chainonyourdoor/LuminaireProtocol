@@ -557,7 +557,7 @@ class VerifyAndTelegramTests(_IsolatedEnvCase):
             (fake_out / ".config").write_text("CONFIG_KSU=y\nCONFIG_SCHED_BORE=y\n", encoding="utf-8")
             (fake_out / "System.map").write_text(
                 "ffffffff80000000 T sched_init_bore.llvm.1234\n"
-                "ffffffff80000100 T tcp_bbr3_skb_marked_lost\n",
+                "ffffffff80000100 T bbr3_skb_marked_lost\n",
                 encoding="utf-8",
             )
 
