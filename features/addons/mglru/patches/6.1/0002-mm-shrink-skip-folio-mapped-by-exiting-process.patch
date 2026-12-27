@@ -1,0 +1,38 @@
+From: Zhiguo Jiang <justinjiang@vivo.com>
+Subject: [PATCH] mm: shrink skip folio mapped by an exiting process
+
+commit c495b97624d0 upstream, ported to android14-6.1.
+---
+diff --git a/mm/rmap.c b/mm/rmap.c
+index 6d7749f6f..ba1990df6 100644
+--- a/mm/rmap.c
++++ b/mm/rmap.c
+@@ -75,6 +75,7 @@
+ #include <linux/memremap.h>
+ #include <linux/userfaultfd_k.h>
+ #include <linux/mm_inline.h>
++#include <linux/oom.h>
+ 
+ #include <asm/tlbflush.h>
+ 
+@@ -836,6 +837,20 @@ static bool folio_referenced_one(struct folio *folio,
+ 			return false; /* To break the loop */
+ 		}
+ 
++		/*
++		 * Skip the non-shared swapbacked folio mapped solely by
++		 * the exiting or OOM-reaped process. This avoids redundant
++		 * swap-out followed by an immediate unmap.
++		 */
++		if ((!atomic_read(&vma->vm_mm->mm_users) ||
++		    check_stable_address_space(vma->vm_mm)) &&
++		    folio_test_anon(folio) && folio_test_swapbacked(folio) &&
++		    folio_estimated_sharers(folio) <= 1) {
++			pra->referenced = -1;
++			page_vma_mapped_walk_done(&pvmw);
++			return false;
++		}
++
+ 		if (pvmw.pte) {
+ 			pte_t pteval;
+ 			bool young = false;
