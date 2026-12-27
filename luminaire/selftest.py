@@ -20,21 +20,19 @@ from luminaire.build.defconfig import apply_defconfig_kleaf, apply_fragment_to_d
 from luminaire.build.verify import _find_kleaf_config, _find_kleaf_release, verify_build
 from luminaire.context import BuildContext, parse_build_system
 from luminaire.kernel.core import patch_mkcompile_h, patch_module_bypass, patch_openssl3_compat
-from luminaire.ksu.checkpoint import _component_label, _resolve_component, derive_checkpoint_components
+from luminaire.ksu.checkpoint.engine import derive_checkpoint_components
+from luminaire.ksu.checkpoint.proposals import _component_label
+from luminaire.ksu.checkpoint.manifest import _resolve_component
 from luminaire.ksu.mirrors import mirror_repo, mirror_source_url, mirror_susfs_prefix
 from luminaire.ksu.runner import finalize_version_display
-from luminaire.ksu.susfs import align_fuse_dirent_hook, align_input_hook, deinline_patch
+from luminaire.ksu.quirks import align_fuse_dirent_hook, align_input_hook
+from luminaire.ksu.deinline import deinline_patch
 from luminaire.patch import kconfig_add_source, resolve_versioned_patch, scan_patch_rejects
 from luminaire.proc import COLOR_RED, COLOR_RESET, LuminaireError, fail, github_summary, group, log, make_executable, ok, parse_clang_version
 from luminaire.registry import Features, load_feature_module
 from luminaire.contract import validate
-from luminaire.release.telegram import (
-    assert_all_variants_staged,
-    build_post_payload,
-    build_shared_env,
-    load_metas,
-    _code_block,
-)
+from luminaire.release.telegram.compose import assert_all_variants_staged, build_post_payload, build_shared_env, load_metas
+from luminaire.release.telegram.format import _code_block
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
