@@ -24,7 +24,7 @@ Modular Android GKI kernel build framework powered by a pure-stdlib Python CLI a
 ## Usage
 
 - **CI Build:** Trigger **Luminaire Builder** from the repository **Actions** tab and pick the target device, build system, kernel version, root solutions, addons, and LTO mode.
-- **Self-Test:** Validate manifests, registry discovery, defconfig/branding helpers, and packaging locally:
+- **Self-Test:** Validate manifests, workflow consistency, registry discovery, defconfig/branding helpers, and packaging locally:
   ```bash
   python3 -m luminaire check
   ```
