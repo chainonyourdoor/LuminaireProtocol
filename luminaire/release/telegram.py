@@ -407,12 +407,6 @@ def compose_markdown(
         parts.append(_addon_table(env, features, links, link_engine=True))
         parts.append(downloads)
 
-    raw_cl = env.get("CHANGELOG", "").strip()
-    if raw_cl:
-        entries = [e.strip() for e in raw_cl.split(";") if e.strip()]
-        if entries:
-            parts.append(_code_block("\n".join(f"\u2022 {e}" for e in entries)))
-
     if not build_mode:
         parts.append(_button_row([
             ("Support", support_url, "primary"),

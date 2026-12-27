@@ -105,10 +105,6 @@ on:
         description: "MGLRU"
         type: boolean
         default: false
-      rkpvb:
-        description: "RKP Boot State Green"
-        type: boolean
-        default: false
       lto_mode:
         description: "LTO"
         type: choice
@@ -125,10 +121,6 @@ on:
           - "Dry Run"
           - "Warm Run"
           - "Build"
-      changelog:
-        description: "Changelog on Post"
-        type: string
-        default: ""
       delivery_target:
         description: "Send Result To"
         type: choice
@@ -402,7 +394,6 @@ jobs:
           STAGE_DIR:                 /tmp/post-stage
           RUN_MODE:                  ${{ inputs.run_mode }}
           KERNEL_VERSION:            ${{ needs.prepare.outputs.resolved_kernel_version }}
-          CHANGELOG:                 ${{ inputs.changelog }}
           EXPECTED_MATRIX_JSON:      ${{ needs.prepare.outputs.matrix }}
           GITHUB_SERVER_URL:         ${{ github.server_url }}
           GITHUB_REPOSITORY:         ${{ github.repository }}

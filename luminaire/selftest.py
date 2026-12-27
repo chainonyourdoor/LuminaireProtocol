@@ -31,6 +31,7 @@ from luminaire.release.telegram import (
     build_post_payload,
     build_shared_env,
     load_metas,
+    _code_block,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -123,9 +124,9 @@ class FeaturesAndContextTests(_IsolatedEnvCase):
                 ctx.ksu_dir = tmp / "KernelSU"
                 ctx.lsm_append = ["baseband_guard"]
                 ctx.applied_patches = ["bore", "bbrv3"]
-                ctx.applied_addons = ["rkpvb"]
-                ctx.addon_versions = {"rkpvb": "v1.14.0"}
-                ctx.expected_configs = {"CONFIG_KSU=y", "CONFIG_RKPVB=y"}
+                ctx.applied_addons = ["droidspaces"]
+                ctx.addon_versions = {"droidspaces": "v1.0"}
+                ctx.expected_configs = {"CONFIG_KSU=y", "CONFIG_BBG=y"}
                 ctx.build_seconds = 125
                 ctx.zip_path = tmp / "Ak3.zip"
                 ctx.zip_name = "Ak3.zip"
@@ -138,8 +139,8 @@ class FeaturesAndContextTests(_IsolatedEnvCase):
                 self.assertEqual(restored.compiler_string, "Neutron Clang 20.0.0")
                 self.assertEqual(restored.lsm_append, ["baseband_guard"])
                 self.assertEqual(restored.applied_patches, ["bore", "bbrv3"])
-                self.assertEqual(restored.addon_versions, {"rkpvb": "v1.14.0"})
-                self.assertEqual(restored.expected_configs, {"CONFIG_KSU=y", "CONFIG_RKPVB=y"})
+                self.assertEqual(restored.addon_versions, {"droidspaces": "v1.0"})
+                self.assertEqual(restored.expected_configs, {"CONFIG_KSU=y", "CONFIG_BBG=y"})
                 self.assertEqual(restored.build_seconds, 125)
                 self.assertEqual(restored.zip_name, "Ak3.zip")
                 self.assertEqual(os.environ.get("KBUILD_BUILD_USER"), "chainonyourdoor")
@@ -354,14 +355,13 @@ class PatchAndKsuTests(_IsolatedEnvCase):
     def test_registry_autodiscovery_and_feature_scripts(self) -> None:
         features = Features.load(REPO_ROOT)
         self.assertEqual(len(features.tokens("patches")), 11)
-        self.assertEqual(len(features.tokens("addons")), 6)
+        self.assertEqual(len(features.tokens("addons")), 5)
         self.assertEqual(len(features.tokens("ksu")), 7)
         self.assertIn("bore", features.probes())
-        self.assertIn("rkpvb", features.probes())
         links = features.telegram_links()
         self.assertIn("MIDORISU", links["variants"])
         self.assertIn("NoMount", links["mountless"])
-        self.assertIn("rkpvb", links["addons"])
+        self.assertIn("droidspaces", links["addons"])
 
         for kind in ("patches", "addons", "ksu"):
             for token in features.tokens(kind):
@@ -586,9 +586,9 @@ class VerifyAndTelegramTests(_IsolatedEnvCase):
                 "kernel_source_repo": "LuminaireKernel-6.1",
                 "compiler_string": "Neutron Clang 20.0.0",
                 "lto_mode": "THIN",
-                "addons": "rekernel,droidspaces,ntsync,mglru,rkpvb",
+                "addons": "rekernel,droidspaces,ntsync,mglru",
                 "skipped_addons": "",
-                "addon_versions": "rekernel=v1.0 + RKX v2.0,droidspaces=v1.0,rkpvb=v1.14.0",
+                "addon_versions": "rekernel=v1.0 + RKX v2.0,droidspaces=v1.0",
                 "patch_versions": "bore=v7.0.1",
                 "applied_patches": "bore,bbrv3",
                 "skipped_patches": "",
@@ -601,15 +601,14 @@ class VerifyAndTelegramTests(_IsolatedEnvCase):
             expected = json.dumps({"include": [{"kernel_variant": "KSU", "susfs": True}]})
             assert_all_variants_staged(metas, expected)
 
-            env = build_shared_env(metas, {"RUN_MODE": "Release", "CHANGELOG": "Fix ```backticks```; Item 2", "TELEGRAM_GROUP": "LuminaireLab"})
+            env = build_shared_env(metas, {"RUN_MODE": "Release", "TELEGRAM_GROUP": "LuminaireLab"})
             payload, specs = build_post_payload(metas, env, features, links, [REPO_ROOT / "release" / "telegram" / "banner" / "banner.png"])
-            self.assertIn("````", payload["markdown"])
+            self.assertTrue(_code_block("Fix ```backticks```").startswith("````"))
             self.assertIn("LuminaireKernel-6.1.195", payload["markdown"])
             self.assertIn("v2.4.0", payload["markdown"])
-            self.assertIn("https://github.com/midori01/RkpScope/releases/latest", payload["markdown"])
+            self.assertIn("https://t.me/DroidspacesCI", payload["markdown"])
             md = payload["markdown"]
-            self.assertLess(md.index("<td>SuSFS</td>"), md.index("<td>RKP Boot State Green</td>"))
-            self.assertLess(md.index("<td>RKP Boot State Green</td>"), md.index("<td>Mountless Engine</td>"))
+            self.assertLess(md.index("<td>SuSFS</td>"), md.index("<td>Mountless Engine</td>"))
             self.assertLess(md.index("<td>Mountless Engine</td>"), md.index("<td>Droidspaces</td>"))
             self.assertEqual(len(specs), 2)
 
