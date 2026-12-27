@@ -29,30 +29,26 @@ def run_scout(root_dir: Path) -> None:
 
     variant = os.environ.get("KERNEL_VARIANT", "VANILLA").strip().upper()
     susfs_active = os.environ.get("SUSFS_ENABLED", "false").lower() == "true" and variant != "VANILLA"
-    run_mode = os.environ.get("RUN_MODE", "Build").strip()
 
     def _emit(key: str, prefix: str, latest: str, label: str) -> None:
-        if not latest and run_mode.upper() != "RELEASE":
+        if not latest:
             warn(f"scout: couldn't read latest {label} from the mirror — using pinned ref")
-        ref, is_cand = _resolve_component(manifest, key, prefix, latest, run_mode)
+        ref, is_cand = _resolve_component(manifest, key, prefix, latest)
         github_env(f"{prefix}_REF", ref)
         github_env(f"CANDIDATE_{prefix}", "true" if is_cand else "false")
 
     def _track_commit(key: str, prefix: str, label: str, branch: str) -> None:
-        latest = "" if run_mode.upper() == "RELEASE" else mirror_head_sha(key, branch, features, kernel_version)
+        latest = mirror_head_sha(key, branch, features, kernel_version)
         _emit(key, prefix, latest, label)
 
     def _track_release(key: str, prefix: str, label: str, source_key: str) -> None:
-        latest = ""
-        if run_mode.upper() != "RELEASE":
-            tag = mirror_latest_tag(source_key, features)
-            if tag:
-                latest = mirror_tag_sha(source_key, tag, features)
+        tag = mirror_latest_tag(source_key, features)
+        latest = mirror_tag_sha(source_key, tag, features) if tag else ""
         _emit(key, prefix, latest, f"{label} release")
 
     def _track_susfs(key: str, prefix: str, label: str, suffix: str = "") -> None:
         branch = f"gki-{android_version}-{kernel_version}{suffix}"
-        latest = "" if run_mode.upper() == "RELEASE" else mirror_head_sha(key, branch, features, kernel_version)
+        latest = mirror_head_sha(key, branch, features, kernel_version)
         _emit(key, prefix, latest, label)
 
     if variant == "VANILLA":

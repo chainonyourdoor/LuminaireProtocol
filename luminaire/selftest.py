@@ -31,7 +31,7 @@ from luminaire.patch import kconfig_add_source, resolve_versioned_patch, scan_pa
 from luminaire.proc import COLOR_RED, COLOR_RESET, LuminaireError, fail, github_summary, group, log, make_executable, ok, parse_clang_version
 from luminaire.registry import Features, load_feature_module
 from luminaire.contract import validate
-from luminaire.release.telegram.compose import assert_all_variants_staged, build_post_payload, build_shared_env, load_metas
+from luminaire.release.telegram.compose import build_post_payload, build_shared_env, load_metas
 from luminaire.release.telegram.format import _code_block
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -433,9 +433,8 @@ class PatchAndKsuTests(_IsolatedEnvCase):
         self.assertEqual(_component_label("susfs_finasu", features), "SuSFS (FinaSU)")
 
         manifest = {"ksu": {"pin": "aaaa1111", "skip": ["bbbb2222"]}}
-        self.assertEqual(_resolve_component(manifest, "ksu", "KSU", "cccc3333", "Release"), ("aaaa1111", False))
-        self.assertEqual(_resolve_component(manifest, "ksu", "KSU", "bbbb2222", "Build"), ("aaaa1111", False))
-        self.assertEqual(_resolve_component(manifest, "ksu", "KSU", "cccc3333", "Build"), ("cccc3333", True))
+        self.assertEqual(_resolve_component(manifest, "ksu", "KSU", "bbbb2222"), ("aaaa1111", False))
+        self.assertEqual(_resolve_component(manifest, "ksu", "KSU", "cccc3333"), ("cccc3333", True))
 
     def test_finalize_version_display_with_and_without_uapi(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
@@ -613,11 +612,8 @@ class VerifyAndTelegramTests(_IsolatedEnvCase):
 
             metas = load_metas(Path(tmp_str), features)
             self.assertEqual(len(metas), 1)
-            expected = json.dumps({"include": [{"kernel_variant": "KSU", "susfs": True}]})
-            assert_all_variants_staged(metas, expected)
-
-            env = build_shared_env(metas, {"RUN_MODE": "Release", "TELEGRAM_GROUP": "LuminaireLab"})
-            payload, specs = build_post_payload(metas, env, features, links, [REPO_ROOT / "release" / "telegram" / "banner" / "banner.png"])
+            env = build_shared_env(metas, {})
+            payload, specs = build_post_payload(metas, env, features, links)
             self.assertTrue(_code_block("Fix ```backticks```").startswith("````"))
             self.assertIn("LuminaireKernel-6.1.195", payload["markdown"])
             self.assertIn("v2.4.0", payload["markdown"])
@@ -625,7 +621,7 @@ class VerifyAndTelegramTests(_IsolatedEnvCase):
             md = payload["markdown"]
             self.assertLess(md.index("<td>SuSFS</td>"), md.index("<td>Mountless Engine</td>"))
             self.assertLess(md.index("<td>Mountless Engine</td>"), md.index("<td>Droidspaces</td>"))
-            self.assertEqual(len(specs), 2)
+            self.assertEqual(len(specs), 1)
 
 
 def _iter_tests(suite: unittest.TestSuite) -> list[unittest.TestCase]:

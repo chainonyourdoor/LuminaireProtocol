@@ -52,17 +52,6 @@ def _variant_header(title: str, url: str = "") -> str:
     return f"<table bordered><tr><th>{button}</th></tr></table>"
 
 
-def _button_row(buttons: list[tuple[str, str, str]]) -> str:
-    live = [(t, u, s) for t, u, s in buttons if u]
-    if not live:
-        return ""
-    out = ["<tg-button-row>"]
-    for text, url, style in live:
-        out.append(f"  {_link_chip(text, url, style=style)}")
-    out.append("</tg-button-row>")
-    return "\n".join(out)
-
-
 def _code_block(content: str) -> str:
     fence = "```"
     while fence in content:

@@ -387,14 +387,11 @@ jobs:
           TELEGRAM_API_BASE:         http://localhost:8081
           TELEGRAM_BOT_TOKEN:        ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID:          ${{ secrets.TELEGRAM_CHAT_ID }}
-          TELEGRAM_CHANNEL_ID:       ${{ secrets.TELEGRAM_CHANNEL_ID }}
           TELEGRAM_PERSONAL_CHAT_ID: ${{ secrets.TELEGRAM_PERSONAL_CHAT_ID }}
           DELIVERY_TARGET:           ${{ inputs.delivery_target }}
           ROOT_DIR:                  ${{ github.workspace }}
           STAGE_DIR:                 /tmp/post-stage
-          RUN_MODE:                  ${{ inputs.run_mode }}
           KERNEL_VERSION:            ${{ needs.prepare.outputs.resolved_kernel_version }}
-          EXPECTED_MATRIX_JSON:      ${{ needs.prepare.outputs.matrix }}
           GITHUB_SERVER_URL:         ${{ github.server_url }}
           GITHUB_REPOSITORY:         ${{ github.repository }}
         run: python3 -m luminaire post

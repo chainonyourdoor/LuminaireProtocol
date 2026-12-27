@@ -1,6 +1,6 @@
 # BBRv3
 
-TCP BBRv3 congestion control backport with a boot-time default congestion control enforcer.
+TCP BBRv3 congestion control backport set as the default congestion control.
 
 ## Source & Credits
 

@@ -17,46 +17,15 @@ from luminaire.proc import fail, ok
 from luminaire.registry import Features
 from luminaire.release.telegram.format import (
     META_NAME,
-    _button_row,
     _chip,
     _code_block,
     _link_chip,
     _lookup_version,
     _variant_header,
     html_cell,
-    html_escape_attr,
 )
 
 RICH_LIMIT = 32768
-
-FRAGMENT_FEATURES: dict[str, list[Any]] = {
-    "Filesystem": [
-        "Mountify / OverlayFS",
-        "F2FS Extended Attributes",
-        "POSIX ACL",
-    ],
-    "Memory": [
-        "ZRAM (LZ4 compression)",
-        "Memory Tracking",
-        "Writeback Support",
-    ],
-    "CPU & Scheduler": [
-        "Ondemand Governor (included)",
-        "Frame Warning Disabled",
-        "I/O Scheduler (MQ-Deadline, Kyber)",
-    ],
-    "Network": [
-        ("TCP Congestion Control", ["BBR", "BIC", "Vegas", "CUBIC", "Westwood", "HTCP"]),
-        ("Network Schedulers", ["FQ", "FQ_CoDel", "CAKE", "PIE", "FQ-PIE"]),
-        "IP Set",
-        "IPv6 NAT",
-        "TTL Target (Netfilter)",
-    ],
-    "Debug": [
-        "Full Kallsyms",
-        "Stock BTF & UBSAN",
-    ],
-}
 
 LTO_DISPLAY = {
     "NONE": "NoLTO",
@@ -69,12 +38,6 @@ LTO_CHIP_STYLE = {
     "THIN": "success",
     "FULL": "primary",
 }
-
-BUG_REPORT_NOTE = (
-    "If you encounter any issues or unexpected behavior, please report them "
-    'through the <tg-button type="url" style="primary" url="{group_url}">Luminaire Lab</tg-button> discussion group.'
-)
-
 
 def variant_sort_key(key: str, order: list[str]) -> int:
     base = key.removesuffix("_SUSFS")
@@ -187,7 +150,7 @@ def _active_patch_rows(env: dict[str, str], features: Features) -> list[str]:
     return rows
 
 
-def _addon_table(env: dict[str, str], features: Features, links: dict[str, Any], *, link_engine: bool = False) -> str:
+def _addon_table(env: dict[str, str], features: Features, links: dict[str, Any]) -> str:
     addon_tokens = [t for t in env.get("ADDONS", "").split(",") if t]
     skipped_addons = [t for t in env.get("SKIPPED_ADDONS", "").split(",") if t]
     mountless_set = set(features.mountless_tokens())
@@ -195,7 +158,7 @@ def _addon_table(env: dict[str, str], features: Features, links: dict[str, Any],
     engine_name = features.addon_display_name(engine_token) if engine_token else "None"
     engine_ver = _lookup_version(env.get("ADDON_VERSIONS", ""), engine_token) if engine_token else ""
     engine_label = f"{engine_name} {engine_ver}" if engine_ver else engine_name
-    engine_url = links.get("mountless", {}).get(engine_name, "") if link_engine else ""
+    engine_url = links.get("mountless", {}).get(engine_name, "")
     engine_cell = _link_chip(engine_label, engine_url, style="primary") if engine_url else _chip(engine_label, "primary" if engine_name != "None" else "")
 
     if env.get("SUSFS_ACTIVE") != "1":
@@ -210,7 +173,7 @@ def _addon_table(env: dict[str, str], features: Features, links: dict[str, Any],
             status = _chip("N/A")
         elif token in addon_tokens:
             ver = _lookup_version(env.get("ADDON_VERSIONS", ""), token)
-            url = links.get("addons", {}).get(token, "") if link_engine else ""
+            url = links.get("addons", {}).get(token, "")
             if ver:
                 status = _link_chip(ver, url, style="primary") if url else _chip(ver, "primary")
             elif url:
@@ -245,18 +208,7 @@ def compose_markdown(
     variants_block: str,
     features: Features,
     links: dict[str, Any],
-    *,
-    banner_ids: list[str] | tuple[str, ...] = (),
 ) -> str:
-    linux_ver = env.get("LINUX_VER", "N/A")
-    kernel_ver = env.get("KERNEL_VERSION", "")
-    android_ver = features.resolve_android_number(kernel_ver)
-    major_minor = ".".join(linux_ver.split(".")[:2]) + ".x"
-    group_url = f"https://t.me/{env.get('TELEGRAM_GROUP', 'LuminaireLab')}"
-    support_url = "https://sociabuzz.com/chainonyourdoor"
-    artifact_url = "https://t.me/LuminaireCI"
-    build_mode = env.get("RUN_MODE", "").strip().upper() == "BUILD"
-
     downloads = "\n".join([
         "<details>",
         '<summary><tg-button type="disabled" style="primary">Download</tg-button></summary>',
@@ -264,63 +216,14 @@ def compose_markdown(
         variants_block,
         "</details>",
     ])
-
-    parts: list[str] = []
-    if build_mode:
-        patch_rows = _active_patch_rows(env, features)
-        patch_block = _code_block("Luminaire Patches\n" + "\n".join(f"\u2022 {r}" for r in patch_rows)) if patch_rows else ""
-        parts.extend([
-            _build_info_table(env),
-            patch_block,
-            _addon_table(env, features, links, link_engine=True),
-            downloads,
-        ])
-    else:
-        if banner_ids:
-            slides = "\n".join(f'<img src="tg://photo?id={bid}" tg-spoiler/>' for bid in banner_ids)
-            parts.append(f"<tg-slideshow>\n{slides}\n</tg-slideshow>")
-        parts.append(f"# Luminaire Protocol | {linux_ver}")
-        parts.append(f"> GKI Kernel | Android {android_ver} | Linux {major_minor}")
-
-        feat_lines = [
-            "<details>",
-            '<summary><tg-button type="disabled" style="primary">What\'s Inside?</tg-button></summary>',
-            "",
-            '<tg-button-row><tg-button type="disabled">Core Features</tg-button></tg-button-row>',
-            "",
-        ]
-        for category, items in FRAGMENT_FEATURES.items():
-            feat_lines.extend(["<details>", f"<summary>{category}</summary>", ""])
-            for item in items:
-                if isinstance(item, tuple):
-                    feat_lines.append(f"- {item[0]}: {', '.join(item[1])}")
-                else:
-                    feat_lines.append(f"- {item}")
-            feat_lines.append("</details>")
-
-        patch_rows = _active_patch_rows(env, features) or ["None active this build"]
-        patch_body = "".join(f"<tr><td>{html_cell(r)}</td></tr>" for r in patch_rows)
-        feat_lines.extend([
-            "<details>",
-            "<summary>Luminaire Patches</summary>",
-            "",
-            f"<table bordered>{patch_body}</table>",
-            "</details>",
-            "</details>",
-        ])
-        parts.append("\n".join(feat_lines))
-        parts.append(_build_info_table(env))
-        parts.append(_addon_table(env, features, links, link_engine=True))
-        parts.append(downloads)
-
-    if not build_mode:
-        parts.append(_button_row([
-            ("Support", support_url, "primary"),
-            ("Luminaire Artifact", artifact_url, "primary"),
-        ]))
-        parts.append("> " + BUG_REPORT_NOTE.format(group_url=html_escape_attr(group_url)))
-        parts.append("\\#GKI \\#Kernel \\#Luminaire")
-
+    patch_rows = _active_patch_rows(env, features)
+    patch_block = _code_block("Luminaire Patches\n" + "\n".join(f"\u2022 {r}" for r in patch_rows)) if patch_rows else ""
+    parts = [
+        _build_info_table(env),
+        patch_block,
+        _addon_table(env, features, links),
+        downloads,
+    ]
     return "\n\n".join(p for p in parts if p) + "\n"
 
 
@@ -329,7 +232,6 @@ def build_post_payload(
     env: dict[str, str],
     features: Features,
     links: dict[str, Any],
-    banners: list[Path],
 ) -> tuple[dict[str, Any], list[str]]:
     blocks_list: list[str] = []
     for idx, meta in enumerate(metas, 1):
@@ -339,39 +241,16 @@ def build_post_payload(
         blocks_list.append("\n".join([_variant_header(title, url), "", f"![](tg://document?id=zip{idx})", ""]))
     variants_block = "\n".join(blocks_list)
 
-    banner_ids = [f"banner{i}" for i in range(1, len(banners) + 1)]
-    markdown = compose_markdown(env, variants_block, features, links, banner_ids=banner_ids)
+    markdown = compose_markdown(env, variants_block, features, links)
     if len(markdown) > RICH_LIMIT:
         fail(f"post_card: {len(markdown)} chars exceeds {RICH_LIMIT}")
 
     media = [
-        {"id": f"banner{i}", "media": {"type": "photo", "media": f"attach://banner_file{i}"}}
-        for i in range(1, len(banners) + 1)
+        {"id": f"zip{i}", "media": {"type": "document", "media": f"attach://zip_{i}"}}
+        for i in range(1, len(metas) + 1)
     ]
-    for i in range(1, len(metas) + 1):
-        media.append({"id": f"zip{i}", "media": {"type": "document", "media": f"attach://zip_{i}"}})
+    specs = [f"zip_{i}=@{meta['zip_path']};filename={meta['zip_name']}" for i, meta in enumerate(metas, 1)]
 
-    specs = [f"banner_file{i}=@{path}" for i, path in enumerate(banners, 1)]
-    for i, meta in enumerate(metas, 1):
-        specs.append(f"zip_{i}=@{meta['zip_path']};filename={meta['zip_name']}")
-
-    ok(f"post_card: {len(metas)} variant(s), banners={len(banners)}, {len(markdown)} chars (limit {RICH_LIMIT})")
+    ok(f"post_card: {len(metas)} variant(s), {len(markdown)} chars (limit {RICH_LIMIT})")
     return {"markdown": markdown, "media": media}, specs
 
-
-def assert_all_variants_staged(metas: list[dict[str, Any]], expected_matrix_json: str) -> None:
-    if not expected_matrix_json.strip():
-        return
-    expected = json.loads(expected_matrix_json)
-    have = {m["variant"] for m in metas}
-    missing = []
-    for item in expected.get("include", []):
-        var = item["kernel_variant"]
-        key = f"{var}_SUSFS" if (item.get("susfs") is True and var != "VANILLA") else var
-        if key not in have:
-            missing.append(key)
-    if missing:
-        fail(
-            f"Aborting channel post: variant(s) selected but not staged — {', '.join(missing)}. "
-            "Check the build job for that variant before re-running."
-        )

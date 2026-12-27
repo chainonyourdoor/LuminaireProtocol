@@ -8,23 +8,11 @@ import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.patch import apply_patch, apply_remote_patch, gki_defconfig_enable, read_snippet, replace_anchors
+from luminaire.patch import apply_patch, apply_remote_patch, gki_defconfig_enable
 from luminaire.net import http_fetch_text
-from luminaire.proc import fail, ok, run_split, skip, warn
+from luminaire.proc import fail, ok, run_split, warn
 
 BBRV3_PATCHES_BASE = "https://github.com/WildKernels/kernel_patches/raw/main/common/bbrv3"
-
-FEATURE_DIR = Path(__file__).resolve().parent
-
-
-def _inject_enforcer(tcp_cong_c: Path, algorithm: str, kconfig: str) -> None:
-    anchor = "late_initcall(tcp_congestion_default);"
-    block = read_snippet(FEATURE_DIR, "enforcer.c").replace("@ALGORITHM@", algorithm).replace("@KCONFIG@", kconfig) + "\n"
-    edits = ((anchor, f"{anchor}\n{block}", "late_initcall"),)
-    if not replace_anchors(tcp_cong_c, "BBRv3 enforcer", edits, marker="luminaire_bbr3_enforce_init", count=1):
-        skip("BBRv3 enforcer: already injected")
-        return
-    ok("BBRv3: default-congestion enforcer injected")
 
 
 def _apply_tolerant_510_sysctl(ctx: BuildContext) -> None:
@@ -90,12 +78,8 @@ def apply(ctx: BuildContext, feature_dir: Path) -> None:
         re.search(r"^config TCP_CONG_BBR3\b", ipv4_kconfig.read_text(encoding="utf-8", errors="replace"), re.M)
     )
     if has_bbr3_symbol:
-        algorithm = "bbr3"
-        kconfig = "CONFIG_TCP_CONG_BBR3"
         gki_defconfig_enable(ctx, "CONFIG_TCP_CONG_ADVANCED", "CONFIG_TCP_CONG_BBR3", "CONFIG_DEFAULT_BBR3")
     else:
-        algorithm = "bbr"
-        kconfig = "CONFIG_TCP_CONG_BBR"
         gki_defconfig_enable(
             ctx,
             "CONFIG_TCP_CONG_ADVANCED",
@@ -107,5 +91,3 @@ def apply(ctx: BuildContext, feature_dir: Path) -> None:
 
     if ctx.kernel_version == "5.10":
         _apply_tolerant_510_sysctl(ctx)
-
-    _inject_enforcer(ctx.kernel_src / "net" / "ipv4" / "tcp_cong.c", algorithm, kconfig)

@@ -120,9 +120,6 @@ class Features:
             fail(f"Unknown kernel version: {kernel_version}")
         return entry["android"]
 
-    def resolve_android_number(self, kernel_version: str) -> str:
-        return self.data.get("versions", {}).get(kernel_version, {}).get("android_number", "?")
-
     def telegram_thread(self, kernel_version: str) -> str:
         return self.data.get("versions", {}).get(kernel_version, {}).get("telegram_thread", "")
 

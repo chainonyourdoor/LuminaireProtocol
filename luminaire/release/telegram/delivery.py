@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import random
 import shutil
 import tempfile
 import time
@@ -21,14 +20,11 @@ from luminaire.context import BuildContext
 from luminaire.proc import fail, github_summary, log, ok, run_split, skip, warn
 from luminaire.registry import Features, KERNEL_SOURCE_OWNER, kernel_source_repo
 from luminaire.release.telegram.compose import (
-    assert_all_variants_staged,
     build_post_payload,
     build_shared_env,
     load_metas,
 )
 from luminaire.release.telegram.format import META_NAME, _format_kv_pairs
-
-BANNER_PATTERNS = ("*.png", "*.jpg", "*.jpeg")
 
 
 def stage_post(ctx: BuildContext) -> None:
@@ -116,15 +112,6 @@ def _telegram_api_call(
     return {}
 
 
-def _find_banners(root_dir: Path) -> list[Path]:
-    banner_dir = root_dir / "release" / "telegram" / "banner"
-    banners = sorted({p for pat in BANNER_PATTERNS for p in banner_dir.glob(pat)})
-    if not banners:
-        fail(f"post_card: banner requested but no {BANNER_PATTERNS} found in {banner_dir}")
-    random.shuffle(banners)
-    return banners
-
-
 def run_post(root_dir: Path) -> None:
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not bot_token:
@@ -142,10 +129,6 @@ def run_post(root_dir: Path) -> None:
         warn(f"Skipping post: no staged variants in {stage_dir}")
         return
 
-    run_mode = os.environ.get("RUN_MODE", "").strip().upper()
-    if run_mode not in ("BUILD", "RELEASE"):
-        fail(f"Telegram: unknown RUN_MODE '{run_mode}' — expected Build or Release")
-
     links = features.telegram_links()
     delivery = os.environ.get("DELIVERY_TARGET", "Community").strip()
     api_base = os.environ.get("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")
@@ -157,15 +140,7 @@ def run_post(root_dir: Path) -> None:
         chat_id = os.environ.get("TELEGRAM_PERSONAL_CHAT_ID", "").strip()
         if not chat_id:
             fail("DELIVERY_TARGET=Private but TELEGRAM_PERSONAL_CHAT_ID not set")
-        with_banner = run_mode == "RELEASE"
         label = "Private post"
-    elif run_mode == "RELEASE":
-        chat_id = os.environ.get("TELEGRAM_CHANNEL_ID", "").strip()
-        if not chat_id:
-            fail("TELEGRAM_CHANNEL_ID not set")
-        assert_all_variants_staged(metas, os.environ.get("EXPECTED_MATRIX_JSON", ""))
-        with_banner = True
-        label = "Channel post"
     else:
         kernel_version = os.environ.get("KERNEL_VERSION", "").strip()
         chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -174,13 +149,10 @@ def run_post(root_dir: Path) -> None:
             fail("TELEGRAM_CHAT_ID not set")
         if not thread_id:
             fail(f"No thread id configured for KERNEL_VERSION={kernel_version}")
-        with_banner = False
         label = "Group post"
 
-    banners = _find_banners(root_dir) if with_banner else []
     env = build_shared_env(metas)
-    env.setdefault("TELEGRAM_GROUP", "LuminaireLab")
-    payload, specs = build_post_payload(metas, env, features, links, banners)
+    payload, specs = build_post_payload(metas, env, features, links)
 
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8") as tmp:
         json.dump(payload, tmp, ensure_ascii=False)
@@ -193,7 +165,7 @@ def run_post(root_dir: Path) -> None:
         if thread_id:
             form_args.extend(["-F", f"message_thread_id={thread_id}"])
 
-        log(f"Sending {label} ({run_mode}, {len(specs)} attachment(s))...")
+        log(f"Sending {label} ({len(specs)} attachment(s))...")
         resp = _telegram_api_call(
             api_base,
             bot_token,

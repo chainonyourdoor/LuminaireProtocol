@@ -17,8 +17,7 @@ Modular Android GKI kernel build framework powered by a pure-stdlib Python CLI a
 ├── luminaire/      # Core Python CLI engine (setup, build, ksu, kernel, release, selftest)
 ├── features/       # Self-contained plugins (patches/, addons/, ksu/) with meta.json & README
 ├── devices/        # Target device profiles and device-specific patches (duchamp/, onyx/)
-├── kernel/         # Global kernel data (versions.json, luminaire.fragment, kabi/, manifests/)
-└── release/        # Release packaging assets
+└── kernel/         # Global kernel data (versions.json, luminaire.fragment, kabi/, manifests/)
 ```
 
 ## Usage

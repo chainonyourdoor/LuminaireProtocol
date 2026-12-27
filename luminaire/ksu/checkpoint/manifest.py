@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from luminaire.proc import fail, log, warn
+from luminaire.proc import log, warn
 
 
 def _load_manifest(path: Path) -> dict[str, Any]:
@@ -25,16 +25,10 @@ def _save_manifest(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def _resolve_component(manifest: dict[str, Any], key: str, prefix: str, latest: str, run_mode: str) -> tuple[str, bool]:
+def _resolve_component(manifest: dict[str, Any], key: str, prefix: str, latest: str) -> tuple[str, bool]:
     entry = manifest.get(key, {})
     pinned = entry.get("pin", "")
     skip_list = list(entry.get("skip", []))
-
-    if run_mode.upper() == "RELEASE":
-        if not pinned:
-            fail(f"scout: RUN_MODE=Release but no {key} pin exists yet — run a Build first.")
-        log(f"{prefix}: Release mode — pinned to {pinned[:12]} (no mirror check)")
-        return pinned, False
 
     if not latest:
         log(f"{prefix}: no candidate available — using pin {pinned[:12]}")
