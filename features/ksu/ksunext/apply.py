@@ -8,28 +8,21 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.ksu.runner import ksu_integrate, ksu_publish_version, ksu_resolve_tag
-from luminaire.patch import gki_defconfig_enable
+from luminaire.patch import gki_defconfig_enable, replace_anchors
 from luminaire.net import git_remote
-from luminaire.proc import fail, ok, run_split, skip
+from luminaire.proc import ok, run_split, skip
 
 
 def _patch_branding(kbuild: Path) -> None:
-    content = kbuild.read_text(encoding="utf-8", errors="replace")
-    if "KSU_GIT_TAG) Luminaire" in content:
-        skip("Branding: already applied")
-        return
-    replacements = (
+    edits = (
         ("$(eval KSU_VERSION_TAG=$(KSU_GIT_TAG))", "$(eval KSU_VERSION_TAG=$(KSU_GIT_TAG) Luminaire)", "VERSION_TAG"),
         ("KSU_VERSION_TAG_FALLBACK := v0.0.1", "KSU_VERSION_TAG_FALLBACK := v0.0.1 Luminaire", "VERSION_TAG fallback"),
         ('ccflags-y += -DKSU_VERSION_TAG=\\"$(KSU_VERSION_TAG)\\"', """ccflags-y += -DKSU_VERSION_TAG='"$(KSU_VERSION_TAG)"'""", "ccflags VERSION_TAG"),
         ('ccflags-y += -DKSU_VERSION_TAG=\\"$(KSU_VERSION_TAG_FALLBACK)\\"', """ccflags-y += -DKSU_VERSION_TAG='"$(KSU_VERSION_TAG_FALLBACK)"'""", "ccflags VERSION_TAG fallback"),
     )
-    for old, _, label in replacements:
-        if old not in content:
-            fail(f"KernelSU-Next branding: {label} line not found!")
-    for old, new, _ in replacements:
-        content = content.replace(old, new)
-    kbuild.write_text(content, encoding="utf-8")
+    if not replace_anchors(kbuild, "KernelSU-Next branding", edits, marker="KSU_GIT_TAG) Luminaire"):
+        skip("Branding: already applied")
+        return
     ok("Branding applied")
 
 

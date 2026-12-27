@@ -12,6 +12,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Sequence
 
 from luminaire.context import BuildContext
 from luminaire.net import download_file, retry_rc
@@ -78,6 +79,30 @@ def apply_remote_patch(
         apply_patch(label, tmp_path, target_dir, fuzz=fuzz)
     finally:
         tmp_path.unlink(missing_ok=True)
+
+
+def read_snippet(feature_dir: Path, name: str) -> str:
+    return (feature_dir / "snippets" / name).read_text(encoding="utf-8").removesuffix("\n")
+
+
+def replace_anchors(
+    path: Path,
+    owner: str,
+    edits: Sequence[tuple[str, str, str]],
+    *,
+    marker: str = "",
+    count: int = -1,
+) -> bool:
+    content = path.read_text(encoding="utf-8", errors="replace")
+    if marker and marker in content:
+        return False
+    for old, _, label in edits:
+        if old not in content:
+            fail(f"{owner}: {label} anchor not found in {path.name}!")
+    for old, new, _ in edits:
+        content = content.replace(old, new, count)
+    path.write_text(content, encoding="utf-8")
+    return True
 
 
 def scan_patch_rejects(kernel_src: Path) -> None:

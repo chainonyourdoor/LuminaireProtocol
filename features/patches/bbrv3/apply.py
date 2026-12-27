@@ -8,52 +8,22 @@ import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.patch import apply_patch, apply_remote_patch, gki_defconfig_enable
+from luminaire.patch import apply_patch, apply_remote_patch, gki_defconfig_enable, read_snippet, replace_anchors
 from luminaire.net import http_fetch_text
 from luminaire.proc import fail, ok, run_split, skip, warn
 
 BBRV3_PATCHES_BASE = "https://github.com/WildKernels/kernel_patches/raw/main/common/bbrv3"
 
-BBRV3_ENFORCER_TEMPLATE = """
-/* ======================================================
- * Luminaire: BBRv3 default-congestion enforcer
- * ====================================================== */
-#ifdef {kconfig}
-#include <linux/workqueue.h>
-
-#define LUMINAIRE_BBR3_ENFORCE_TRIES 5
-
-static struct delayed_work luminaire_bbr3_enforce_work;
-static int luminaire_bbr3_enforce_count;
-
-static void luminaire_bbr3_enforce_fn(struct work_struct *work)
-{{
-\ttcp_set_default_congestion_control(&init_net, "{algorithm}");
-\tif (++luminaire_bbr3_enforce_count < LUMINAIRE_BBR3_ENFORCE_TRIES)
-\t\tschedule_delayed_work(&luminaire_bbr3_enforce_work, 20 * HZ);
-}}
-
-static int __init luminaire_bbr3_enforce_init(void)
-{{
-\tINIT_DELAYED_WORK(&luminaire_bbr3_enforce_work, luminaire_bbr3_enforce_fn);
-\tschedule_delayed_work(&luminaire_bbr3_enforce_work, 20 * HZ);
-\treturn 0;
-}}
-late_initcall(luminaire_bbr3_enforce_init);
-#endif /* {kconfig} */
-"""
+FEATURE_DIR = Path(__file__).resolve().parent
 
 
 def _inject_enforcer(tcp_cong_c: Path, algorithm: str, kconfig: str) -> None:
-    content = tcp_cong_c.read_text(encoding="utf-8", errors="replace")
-    if "luminaire_bbr3_enforce_init" in content:
+    anchor = "late_initcall(tcp_congestion_default);"
+    block = read_snippet(FEATURE_DIR, "enforcer.c").replace("@ALGORITHM@", algorithm).replace("@KCONFIG@", kconfig) + "\n"
+    edits = ((anchor, f"{anchor}\n{block}", "late_initcall"),)
+    if not replace_anchors(tcp_cong_c, "BBRv3 enforcer", edits, marker="luminaire_bbr3_enforce_init", count=1):
         skip("BBRv3 enforcer: already injected")
         return
-    anchor = "late_initcall(tcp_congestion_default);"
-    if anchor not in content:
-        fail(f"bbrv3 enforcer: anchor '{anchor}' not found in {tcp_cong_c}")
-    block = BBRV3_ENFORCER_TEMPLATE.format(algorithm=algorithm, kconfig=kconfig)
-    tcp_cong_c.write_text(content.replace(anchor, anchor + "\n" + block, 1), encoding="utf-8")
     ok("BBRv3: default-congestion enforcer injected")
 
 

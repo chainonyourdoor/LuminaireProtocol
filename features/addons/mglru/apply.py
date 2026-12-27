@@ -7,7 +7,8 @@ import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, ok, skip, warn
+from luminaire.patch import replace_anchors
+from luminaire.proc import ok, skip, warn
 
 MGLRU_MARKER = "luminaire: force MGLRU on"
 MGLRU_CAPS_ANCHOR = (
@@ -30,17 +31,13 @@ MGLRU_STATE_REPLACEMENT = "\t\tif (i == LRU_GEN_CORE)\n\t\t\tlru_gen_change_stat
 
 
 def patch_mglru_vmscan(path: Path) -> None:
-    content = path.read_text(encoding="utf-8", errors="replace")
-    if MGLRU_MARKER in content:
+    edits = (
+        (MGLRU_CAPS_ANCHOR, MGLRU_CAPS_REPLACEMENT, "caps"),
+        (MGLRU_STATE_ANCHOR, MGLRU_STATE_REPLACEMENT, "lru_gen_change_state"),
+    )
+    if not replace_anchors(path, "mglru_force_enable", edits, marker=MGLRU_MARKER, count=1):
         skip("mglru: already patched")
         return
-    if MGLRU_CAPS_ANCHOR not in content:
-        fail("mglru_force_enable: caps anchor not found in expected form")
-    if MGLRU_STATE_ANCHOR not in content:
-        fail("mglru_force_enable: lru_gen_change_state anchor not found in expected form")
-    content = content.replace(MGLRU_CAPS_ANCHOR, MGLRU_CAPS_REPLACEMENT, 1)
-    content = content.replace(MGLRU_STATE_ANCHOR, MGLRU_STATE_REPLACEMENT, 1)
-    path.write_text(content, encoding="utf-8")
     ok("mglru: force-enable applied (CORE hardcoded)")
 
 
