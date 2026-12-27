@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.patch import replace_anchors
+from luminaire.patch import apply_patch, replace_anchors
 from luminaire.proc import ok, skip, warn
 
 MGLRU_MARKER = "luminaire: force MGLRU on"
@@ -41,7 +41,7 @@ def patch_mglru_vmscan(path: Path) -> None:
     ok("mglru: force-enable applied (CORE hardcoded)")
 
 
-def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
+def apply(ctx: BuildContext, feature_dir: Path) -> bool:
     vmscan = ctx.kernel_src / "mm" / "vmscan.c"
     if not vmscan.is_file():
         warn("mm/vmscan.c not found, skipping mglru")
@@ -50,5 +50,7 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
     if not re.search(r"^static ssize_t (?:store_enabled|enabled_store)\(struct kobject \*kobj,", text, re.M):
         warn("store_enabled()/enabled_store() not found in this kernel's shape — MGLRU doesn't exist here or its shape changed, skipping")
         return False
+    for backport in sorted((feature_dir / "patches" / ctx.kernel_version).glob("*.patch")):
+        apply_patch("MGLRU", backport, ctx.kernel_src, fuzz=0)
     patch_mglru_vmscan(vmscan)
     return True
