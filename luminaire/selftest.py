@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import time
 import unittest
@@ -26,6 +27,7 @@ from luminaire.ksu.susfs import align_fuse_dirent_hook, align_input_hook, deinli
 from luminaire.patch import kconfig_add_source, resolve_versioned_patch, scan_patch_rejects
 from luminaire.proc import COLOR_RED, COLOR_RESET, LuminaireError, fail, github_summary, group, log, make_executable, ok, parse_clang_version
 from luminaire.registry import Features, load_feature_module
+from luminaire.contract import validate
 from luminaire.release.telegram import (
     assert_all_variants_staged,
     build_post_payload,
@@ -381,6 +383,21 @@ class PatchAndKsuTests(_IsolatedEnvCase):
         self.assertIsNotNone(mglru_mod)
         assert mglru_mod is not None
         self.assertTrue(callable(getattr(mglru_mod, "patch_mglru_vmscan", None)))
+
+    def test_metadata_and_workflow_contract(self) -> None:
+        self.assertEqual(validate(REPO_ROOT), [])
+
+    def test_contract_reports_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            root = Path(tmp_str) / "repo"
+            for name in (".github", "kernel", "features", "devices"):
+                shutil.copytree(REPO_ROOT / name, root / name, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(root / "features" / "addons" / "ntsync", root / "features" / "addons" / "newaddon")
+            meta = root / "features" / "patches" / "bore" / "meta.json"
+            meta.write_text(meta.read_text(encoding="utf-8").replace('"probe"', '"prboe"'), encoding="utf-8")
+            errors = "\n".join(validate(root))
+            self.assertIn("toggles is missing 'newaddon'", errors)
+            self.assertIn("unknown key 'prboe'", errors)
 
     def test_scan_patch_rejects(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
