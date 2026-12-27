@@ -15,7 +15,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from luminaire.proc import fail, run_split
+from luminaire.net import git_remote
+from luminaire.proc import fail
 
 KERNEL_SOURCE_OWNER = "chainonyourdoor"
 SUSFS_MIRROR_REPO = "susfs4ksu"
@@ -250,6 +251,6 @@ def kernel_source_url(kernel_version: str) -> str:
 
 
 def verify_kernel_branch(kernel_version: str, branch: str) -> None:
-    proc = run_split(["git", "ls-remote", "--exit-code", "--heads", kernel_source_url(kernel_version), f"refs/heads/{branch}"])
+    proc = git_remote("ls-remote", "--exit-code", "--heads", kernel_source_url(kernel_version), f"refs/heads/{branch}")
     if proc.returncode != 0:
         fail(f"Kernel branch {branch} not found in {kernel_source_repo(kernel_version)}")

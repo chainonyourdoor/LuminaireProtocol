@@ -10,7 +10,8 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import gki_defconfig_enable, kconfig_add_source
-from luminaire.proc import fail, git, git_quiet, log, ok, retry_rc, warn
+from luminaire.net import git_remote
+from luminaire.proc import fail, git, log, ok, warn
 
 REKERNEL_REPO = "https://github.com/Sakion-Team/Re-Kernel"
 REKERNEL_X_REPO = "https://github.com/myflavor/ReKernel-X"
@@ -30,7 +31,7 @@ REKERNEL_X_RENAMES = (
 
 
 def _clone_latest_tag(repo: str, dest: Path) -> str:
-    if not retry_rc(3, lambda: git_quiet("clone", "--filter=blob:none", repo, str(dest))):
+    if git_remote("clone", "--filter=blob:none", repo, str(dest)).returncode != 0:
         return ""
     tags_out = git("tag", "-l", "--sort=-v:refname", cwd=dest, check=False).stdout.splitlines()
     tag = next((t.strip() for t in tags_out if t.strip()), "")

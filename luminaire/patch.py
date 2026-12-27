@@ -14,7 +14,8 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import download_file, fail, log, ok, retry_rc, run, run_split, skip, warn
+from luminaire.net import download_file, retry_rc
+from luminaire.proc import fail, log, ok, run, run_split, skip, warn
 
 
 def patch_is_applied(patch_file: Path, target_dir: Path, extra_args: tuple[str, ...] = ()) -> bool:
@@ -179,7 +180,7 @@ def run_upstream_setup(label: str, url: str, cwd: Path, ref: str = "", *, requir
                 warn(f"{label}: setup.sh timed out after {timeout}s")
                 return 124
 
-        if not retry_rc(3, _exec):
+        if not retry_rc(_exec):
             if required:
                 fail(f"{label}: setup.sh failed!")
             return False

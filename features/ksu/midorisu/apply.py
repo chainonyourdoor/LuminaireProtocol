@@ -12,7 +12,8 @@ from luminaire.context import BuildContext
 from luminaire.ksu.mirrors import mirror_branch_commit_count
 from luminaire.ksu.runner import ksu_apply_pinned_commit, ksu_integrate, ksu_publish_version, ksu_resolve_tag
 from luminaire.patch import gki_defconfig_enable
-from luminaire.proc import fail, http_fetch_text, ok, run, skip, warn
+from luminaire.net import http_fetch_text
+from luminaire.proc import fail, ok, run, skip, warn
 
 SETUP_SCRIPT_URL = "https://raw.githubusercontent.com/midori01/gki_ksu_workflow/main/.github/scripts/setup_ksu.sh"
 VERSION_BASE = 30999

@@ -12,7 +12,8 @@ import shutil
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, git_quiet, github_env, log, make_executable, ok, retry_rc, run, run_quiet
+from luminaire.net import git_remote
+from luminaire.proc import fail, github_env, log, make_executable, ok, run, run_quiet
 from luminaire.setup.deps import wait_for_apt
 
 CCACHE_ECS_REPO = "https://github.com/cctv18/ccache-ECS"
@@ -39,7 +40,7 @@ def setup_ccache(ctx: BuildContext) -> None:
         build_dir = Path("/tmp/ccache-build")
         shutil.rmtree(src_dir, ignore_errors=True)
         shutil.rmtree(build_dir, ignore_errors=True)
-        if not retry_rc(3, lambda: git_quiet("clone", "--depth=1", "-b", CCACHE_ECS_TAG, CCACHE_ECS_REPO, str(src_dir))):
+        if git_remote("clone", "--depth=1", "-b", CCACHE_ECS_TAG, CCACHE_ECS_REPO, str(src_dir)).returncode != 0:
             fail("Failed to clone ccache-ECS! (see output above)")
         if run_quiet([
             "cmake",

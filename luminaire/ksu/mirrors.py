@@ -15,7 +15,8 @@ import tempfile
 import urllib.parse
 from pathlib import Path
 
-from luminaire.proc import fail, git, git_quiet, log, ok, retry_rc, run_split, warn
+from luminaire.net import git_remote
+from luminaire.proc import fail, git, log, ok, run_split, warn
 from luminaire.registry import Features
 
 _DEFAULT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -81,7 +82,7 @@ def setup_mirror_auth(root_dir: Path | None = None) -> None:
         git("config", "--global", f"http.https://github.com/{repo}.git.extraheader", f"Authorization: Basic {auth}")
 
     probe_key = next(iter(features.tokens("ksu")), "ksu")
-    probe = run_split(["git", "ls-remote", "--heads", mirror_clone_url(probe_key, features)], timeout=60)
+    probe = git_remote("ls-remote", "--heads", mirror_clone_url(probe_key, features), timeout=60)
     if probe.returncode != 0:
         fail(f"mirror access: {mirror_repo(probe_key, features)} not reachable with the token")
     ok("mirror access ready")
@@ -98,7 +99,7 @@ def mirror_head_sha(key: str, branch: str, features: Features | None = None, ker
     if not url:
         return ""
     prefix = mirror_susfs_prefix(key, reg, kernel_version)
-    proc = run_split(["git", "ls-remote", "--heads", url, f"refs/heads/{prefix}{branch}"], timeout=60)
+    proc = git_remote("ls-remote", "--heads", url, f"refs/heads/{prefix}{branch}", timeout=60)
     if proc.returncode != 0:
         return ""
     for line in proc.stdout.splitlines():
@@ -112,7 +113,7 @@ def mirror_latest_tag(key: str, features: Features | None = None) -> str:
     url = mirror_clone_url(key, features)
     if not url:
         return ""
-    proc = run_split(["git", "ls-remote", "--tags", url, "refs/tags/v[0-9]*"], timeout=60)
+    proc = git_remote("ls-remote", "--tags", url, "refs/tags/v[0-9]*", timeout=60)
     if proc.returncode != 0:
         return ""
     tags: set[str] = set()
@@ -132,7 +133,7 @@ def mirror_tag_sha(key: str, tag: str, features: Features | None = None) -> str:
     url = mirror_clone_url(key, features)
     if not url:
         return ""
-    proc = run_split(["git", "ls-remote", "--tags", url, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"], timeout=60)
+    proc = git_remote("ls-remote", "--tags", url, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}", timeout=60)
     if proc.returncode != 0:
         return ""
     sha = ""
@@ -151,7 +152,7 @@ def mirror_branch_commit_count(key: str, features: Features | None = None) -> st
         return ""
     with tempfile.TemporaryDirectory() as tmp_str:
         tmp = Path(tmp_str)
-        if git_quiet("clone", "-q", "--bare", "--filter=tree:0", "--single-branch", "-b", branch, url, str(tmp)) != 0:
+        if git_remote("clone", "-q", "--bare", "--filter=tree:0", "--single-branch", "-b", branch, url, str(tmp)).returncode != 0:
             return ""
         proc = run_split(["git", "-C", str(tmp), "rev-list", "--count", "HEAD"])
         return proc.stdout.strip() if proc.returncode == 0 else ""
@@ -167,13 +168,13 @@ def mirror_clone(key: str, target_dir: Path, ref: str, features: Features | None
 
     repo = mirror_repo(key, reg)
     log(f"mirror: cloning {key} from {repo}...")
-    if not retry_rc(3, lambda: git_quiet("clone", "-q", "--no-checkout", url, str(target_dir))):
+    if git_remote("clone", "-q", "--no-checkout", url, str(target_dir)).returncode != 0:
         warn(f"mirror: {key} — {repo} not reachable")
         shutil.rmtree(target_dir, ignore_errors=True)
         return False
 
     if run_split(["git", "-C", str(target_dir), "checkout", "-q", ref]).returncode != 0:
-        fetched = run_split(["git", "-C", str(target_dir), "fetch", "-q", "origin", f"refs/pins/{ref[:12]}"])
+        fetched = git_remote("-C", str(target_dir), "fetch", "-q", "origin", f"refs/pins/{ref[:12]}")
         checked = run_split(["git", "-C", str(target_dir), "checkout", "-q", ref]) if fetched.returncode == 0 else fetched
         if checked.returncode != 0:
             warn(f"mirror: {key} — ref {ref[:12]} not found on {repo}")
@@ -191,11 +192,11 @@ def mirror_commit_patch(key: str, ref: str, offset: int = 0, features: Features 
     rev = ref if offset == 0 else f"{ref}~{offset}"
     with tempfile.TemporaryDirectory() as tmp_str:
         tmp = Path(tmp_str)
-        if not retry_rc(3, lambda: git_quiet("clone", "-q", "--bare", "--filter=blob:none", url, str(tmp))):
+        if git_remote("clone", "-q", "--bare", "--filter=blob:none", url, str(tmp)).returncode != 0:
             return ""
         proc = run_split(["git", "-C", str(tmp), "format-patch", "-1", "--stdout", rev])
         if proc.returncode != 0:
-            fetched = run_split(["git", "-C", str(tmp), "fetch", "-q", "origin", f"refs/pins/{ref[:12]}"])
+            fetched = git_remote("-C", str(tmp), "fetch", "-q", "origin", f"refs/pins/{ref[:12]}")
             if fetched.returncode == 0:
                 proc = run_split(["git", "-C", str(tmp), "format-patch", "-1", "--stdout", rev])
         return proc.stdout if proc.returncode == 0 else ""

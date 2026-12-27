@@ -9,7 +9,8 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import apply_patch, apply_remote_patch, gki_defconfig_enable
-from luminaire.proc import fail, http_fetch_text, ok, run_split, skip, warn
+from luminaire.net import http_fetch_text
+from luminaire.proc import fail, ok, run_split, skip, warn
 
 BBRV3_PATCHES_BASE = "https://github.com/WildKernels/kernel_patches/raw/main/common/bbrv3"
 

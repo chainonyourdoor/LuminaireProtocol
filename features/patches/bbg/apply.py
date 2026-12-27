@@ -12,7 +12,7 @@ from luminaire.proc import fail, log, ok
 
 def apply(ctx: BuildContext, _feature_dir: Path) -> None:
     log("Setting up Baseband Guard (BBG)...")
-    run_upstream_setup("BBG", "https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh", ctx.kernel_src)
+    run_upstream_setup("BBG", "https://raw.githubusercontent.com/vc-teahouse/Baseband-guard/main/setup.sh", ctx.kernel_src)
     if not (ctx.kernel_src / "security" / "baseband-guard").is_symlink():
         fail("BBG: inject failed — security/baseband-guard symlink not found!")
     gki_defconfig_enable(ctx, "CONFIG_BBG")

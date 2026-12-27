@@ -11,7 +11,8 @@ import shutil
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import fail, git_quiet, log, ok, retry_rc, run, skip
+from luminaire.net import git_remote
+from luminaire.proc import fail, log, ok, run, skip
 
 AK3_REPO_URL = "https://github.com/chainonyourdoor/AnyKernel3-Luminaire.git"
 
@@ -23,7 +24,7 @@ def prepare_ak3_cache(ctx: BuildContext) -> None:
         return
     log("Preparing AnyKernel3 cache...")
     shutil.rmtree(ak3_cache, ignore_errors=True)
-    if not retry_rc(3, lambda: git_quiet("clone", "-q", "--depth=1", AK3_REPO_URL, str(ak3_cache))):
+    if not git_remote("clone", "-q", "--depth=1", AK3_REPO_URL, str(ak3_cache)).returncode == 0:
         fail("Failed to clone AnyKernel3 for cache! (see output above)")
     ok("AnyKernel3 cached")
 
@@ -41,7 +42,7 @@ def package_anykernel(ctx: BuildContext) -> None:
         run(["cp", "-a", f"{ak3_cache}/.", f"{ctx.tool_ak3_dir}/"])
         ok(f"AnyKernel3 restored from cache ({ctx.cache_freshness_note()})")
     else:
-        if not retry_rc(3, lambda: git_quiet("clone", "-q", "--depth=1", AK3_REPO_URL, str(ctx.tool_ak3_dir))):
+        if not git_remote("clone", "-q", "--depth=1", AK3_REPO_URL, str(ctx.tool_ak3_dir)).returncode == 0:
             fail("Failed to clone AK3! (see output above)")
         ak3_cache.mkdir(parents=True, exist_ok=True)
         run(["cp", "-a", f"{ctx.tool_ak3_dir}/.", f"{ak3_cache}/"])

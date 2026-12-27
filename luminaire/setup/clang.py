@@ -16,22 +16,8 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import (
-    download_file,
-    fail,
-    github_env,
-    github_path,
-    http_fetch_text,
-    latest_release_asset_url,
-    log,
-    make_executable,
-    ok,
-    parse_clang_version,
-    retry_rc,
-    run,
-    run_split,
-    warn,
-)
+from luminaire.net import download_file, http_fetch_text, latest_release_asset_url, retry_rc
+from luminaire.proc import fail, github_env, github_path, log, make_executable, ok, parse_clang_version, run, run_split, warn
 
 UBUNTU_POOL = "https://archive.ubuntu.com/ubuntu"
 UBUNTU_XML_SUITE = "resolute"
@@ -85,7 +71,7 @@ def _download_neutron(dest: Path) -> None:
     antman = dest / "antman"
     download_file("https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman", antman)
     make_executable(antman)
-    if not retry_rc(3, lambda: run([str(antman), "-S"], cwd=dest, check=False).returncode):
+    if not retry_rc(lambda: run([str(antman), "-S"], cwd=dest, check=False).returncode):
         fail("Neutron: antman sync failed!")
     if run([str(antman), "--patch=glibc"], cwd=dest, check=False).returncode != 0:
         warn("Neutron: glibc patch failed — continuing")

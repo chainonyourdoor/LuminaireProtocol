@@ -16,7 +16,8 @@ from luminaire.context import BuildContext
 from luminaire.ksu.mirrors import mirror_clone, mirror_clone_url, mirror_susfs_prefix
 from luminaire.ksu.runner import ksu_apply_pinned_commit, ksu_fall_back_to_pin
 from luminaire.patch import apply_patch, gki_defconfig_enable, patch_is_applied
-from luminaire.proc import fail, git_quiet, log, ok, retry_rc, skip, warn
+from luminaire.net import git_remote
+from luminaire.proc import fail, log, ok, skip, warn
 
 INPUT_HOOK_SYMBOL = "ksu_stop_input_hook_runtime"
 INPUT_HOOK_DEF = re.compile(
@@ -332,13 +333,10 @@ def apply_susfs(ctx: BuildContext) -> None:
     else:
         log(f"Cloning SuSFS ({susfs_branch}) from the mirror...")
         prefix = mirror_susfs_prefix(susfs_key, ctx.features, ctx.kernel_version)
-        if not retry_rc(
-            3,
-            lambda: git_quiet(
-                "clone", "-q", "--depth=1", "-b", f"{prefix}{susfs_branch}", mirror_clone_url(susfs_key, ctx.features), str(susfs_dir)
-            ),
-        ):
-            fail("SuSFS clone failed after 3 attempts!")
+        if git_remote(
+            "clone", "-q", "--depth=1", "-b", f"{prefix}{susfs_branch}", mirror_clone_url(susfs_key, ctx.features), str(susfs_dir)
+        ).returncode != 0:
+            fail("SuSFS clone failed!")
 
     try:
         log("Copying SuSFS source files...")

@@ -9,6 +9,7 @@ from pathlib import Path
 from luminaire.context import BuildContext
 from luminaire.ksu.runner import ksu_integrate, ksu_publish_version, ksu_resolve_tag
 from luminaire.patch import gki_defconfig_enable
+from luminaire.net import git_remote
 from luminaire.proc import fail, ok, run_split, skip
 
 
@@ -36,7 +37,7 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
     ksu_dir = ctx.kernel_src / "KernelSU-Next"
     ksu_integrate(ctx, "KernelSU-Next", os.environ.get("KSUNEXT_REF", "dev-susfs"), "ksunext", ksu_dir)
     if (ksu_dir / ".git" / "shallow").is_file():
-        run_split(["git", "-C", str(ksu_dir), "fetch", "--unshallow"])
+        git_remote("-C", str(ksu_dir), "fetch", "--unshallow")
 
     _patch_branding(ksu_dir / "kernel" / "Kbuild")
 

@@ -8,7 +8,8 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import git, git_quiet, log, ok, retry, retry_rc, skip, warn
+from luminaire.net import git_remote
+from luminaire.proc import git, log, ok, skip, warn
 
 DROIDSPACES_REPO = "https://github.com/ravindu644/Droidspaces-OSS"
 DROIDSPACES_GUIDE = "Documentation/Kernel-Configuration.md"
@@ -90,19 +91,15 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> bool:
     with tempfile.TemporaryDirectory() as tmp_str:
         upstream_dir = Path(tmp_str) / "upstream"
         try:
-            tags_out = retry(
-                3,
-                lambda: git("ls-remote", "--tags", "--refs", "--sort=-v:refname", DROIDSPACES_REPO, timeout=60).stdout,
-            )
+            tags_out = git_remote("ls-remote", "--tags", "--refs", "--sort=-v:refname", DROIDSPACES_REPO, timeout=60).stdout
             tag = ""
             for line in tags_out.splitlines():
                 if "refs/tags/" in line:
                     tag = line.split("refs/tags/", 1)[1].strip()
                     break
-            if tag and retry_rc(
-                3,
-                lambda: git_quiet("clone", "--depth", "1", "--branch", tag, "--filter=blob:none", "--sparse", DROIDSPACES_REPO, str(upstream_dir)),
-            ):
+            if tag and git_remote(
+                "clone", "--depth", "1", "--branch", tag, "--filter=blob:none", "--sparse", DROIDSPACES_REPO, str(upstream_dir)
+            ).returncode == 0:
                 git("sparse-checkout", "set", "--no-cone", f"/{DROIDSPACES_GUIDE}", f"/{DROIDSPACES_KABI_DIR}/", cwd=upstream_dir)
                 version = tag
                 guide_cfgs = _parse_guide(upstream_dir / DROIDSPACES_GUIDE)

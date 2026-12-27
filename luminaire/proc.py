@@ -2,25 +2,19 @@
 # Copyright (C) 2026 chainonyourdoor <https://github.com/chainonyourdoor>
 
 # ======================================================
-# 🧩 PROC — Logging, Subprocess, HTTP & Git Helpers
+# 🧩 PROC — Logging, Subprocess, Git Helpers
 # ======================================================
 
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import re
 import stat
 import subprocess
 import tempfile
-import time
-import urllib.error
-import urllib.request
 from pathlib import Path
-from typing import Callable, Iterator, Sequence, TypeVar
-
-T = TypeVar("T")
+from typing import Iterator, Sequence
 
 COLOR_RED = "\033[1;31m"
 COLOR_GREEN = "\033[0;32m"
@@ -220,104 +214,6 @@ def run_quiet(
         return 124
     finally:
         log_path.unlink(missing_ok=True)
-
-
-def retry(max_attempts: int, fn: Callable[[], T], *, initial_delay: float = 5.0) -> T:
-    delay = initial_delay
-    last_exc: BaseException | None = None
-    for attempt in range(1, max_attempts + 1):
-        try:
-            return fn()
-        except Exception as exc:
-            last_exc = exc
-            if attempt >= max_attempts:
-                raise
-            warn(f"Attempt {attempt}/{max_attempts} failed — retrying in {int(delay)}s...")
-            time.sleep(delay)
-            delay *= 2
-    assert last_exc is not None
-    raise last_exc
-
-
-def retry_rc(max_attempts: int, fn: Callable[[], int], *, initial_delay: float = 5.0) -> bool:
-    delay = initial_delay
-    for attempt in range(1, max_attempts + 1):
-        if fn() == 0:
-            return True
-        if attempt < max_attempts:
-            warn(f"Attempt {attempt}/{max_attempts} failed — retrying in {int(delay)}s...")
-            time.sleep(delay)
-            delay *= 2
-    return False
-
-
-def http_fetch_bytes(
-    url: str,
-    *,
-    headers: dict[str, str] | None = None,
-    timeout: int = 30,
-    attempts: int = 3,
-) -> bytes:
-    req_headers = {"User-Agent": "LuminaireProtocol"}
-    if headers:
-        req_headers.update(headers)
-
-    def _once() -> bytes:
-        req = urllib.request.Request(url, headers=req_headers)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
-
-    return retry(attempts, _once)
-
-
-def http_fetch_text(
-    url: str,
-    *,
-    headers: dict[str, str] | None = None,
-    timeout: int = 30,
-    attempts: int = 3,
-) -> str:
-    return http_fetch_bytes(url, headers=headers, timeout=timeout, attempts=attempts).decode("utf-8", errors="replace")
-
-
-def download_file(
-    url: str,
-    dest: Path,
-    *,
-    headers: dict[str, str] | None = None,
-    timeout: int = 300,
-    attempts: int = 3,
-) -> Path:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    cmd = ["curl", "-fsSL", "--connect-timeout", "30", "--max-time", str(timeout)]
-    for k, v in (headers or {}).items():
-        cmd.extend(["-H", f"{k}: {v}"])
-    cmd.extend(["-o", str(dest), url])
-    if not retry_rc(attempts, lambda: run_quiet(cmd)):
-        dest.unlink(missing_ok=True)
-        fail(f"Download failed: {url}")
-    if not dest.exists() or dest.stat().st_size == 0:
-        dest.unlink(missing_ok=True)
-        fail(f"Downloaded file is empty: {url}")
-    return dest
-
-
-def github_api_json(url: str) -> dict:
-    headers: dict[str, str] = {"Accept": "application/vnd.github+json"}
-    token = os.environ.get("GH_API_TOKEN", "")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    raw = http_fetch_text(url, headers=headers, timeout=30, attempts=3)
-    return json.loads(raw)
-
-
-def latest_release_asset_url(repo: str, suffix: str) -> str:
-    data = github_api_json(f"https://api.github.com/repos/{repo}/releases/latest")
-    for asset in data.get("assets", []):
-        name = asset.get("name", "")
-        if name.endswith(suffix):
-            return asset.get("browser_download_url", "")
-    return ""
 
 
 def make_executable(path: Path) -> None:

@@ -16,7 +16,8 @@ import tempfile
 from pathlib import Path
 
 from luminaire.context import BuildContext
-from luminaire.proc import download_file, fail, group, ok, run_split, skip, warn
+from luminaire.net import download_file
+from luminaire.proc import fail, group, ok, run_split, skip, warn
 
 OPENSSL3_ANCHOR = "#ifdef USE_PKCS11_ENGINE\nstatic const char *key_pass;\n#endif"
 OPENSSL3_DEFINE_BLOCK = (

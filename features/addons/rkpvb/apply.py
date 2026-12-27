@@ -7,7 +7,8 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.patch import apply_remote_patch, gki_defconfig_enable, kconfig_add_source
-from luminaire.proc import fail, github_api_json, log, ok, warn
+from luminaire.net import github_api_json
+from luminaire.proc import fail, log, ok, warn
 
 RKPVB_PATCH_URL = "https://raw.githubusercontent.com/midori01/gki_ksu_workflow/main/.github/patches/rkpvb.patch"
 RKPSCOPE_REPO = "midori01/RkpScope"

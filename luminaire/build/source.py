@@ -14,7 +14,8 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.registry import KERNEL_SOURCE_OWNER, kernel_source_repo, kernel_source_url
-from luminaire.proc import download_file, fail, git, git_quiet, log, make_executable, ok, retry_rc, run, run_quiet
+from luminaire.net import download_file, git_remote, retry_rc
+from luminaire.proc import fail, git, log, make_executable, ok, run, run_quiet
 
 
 def _download_make_source(ctx: BuildContext) -> None:
@@ -32,12 +33,7 @@ def _download_make_source(ctx: BuildContext) -> None:
     git("config", "--global", "http.lowSpeedLimit", "100", check=False)
     git("config", "--global", "http.lowSpeedTime", "300", check=False)
     ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
-    if not retry_rc(
-        3,
-        lambda: git_quiet(
-            "clone", "-q", "--depth=1", "-b", ctx.kernel_branch, url, str(ctx.kernel_src)
-        ),
-    ):
+    if git_remote("clone", "-q", "--depth=1", "-b", ctx.kernel_branch, url, str(ctx.kernel_src)).returncode != 0:
         fail("Failed to clone kernel! (see output above)")
 
     log("Saving to cache...")
@@ -84,7 +80,6 @@ def _download_kleaf_source(ctx: BuildContext) -> None:
     log(f"Initializing Kleaf workspace ({ctx.kleaf_manifest_branch})...")
     ctx.kernel_dir.mkdir(parents=True, exist_ok=True)
     if not retry_rc(
-        3,
         lambda: run_quiet(
             [
                 repo_bin,
@@ -120,7 +115,6 @@ def _download_kleaf_source(ctx: BuildContext) -> None:
     log("Syncing workspace...")
     jobs = str(os.cpu_count() or 1)
     if not retry_rc(
-        3,
         lambda: run_quiet(
             [repo_bin, "sync", "-c", f"-j{jobs}", "--no-tags", "--no-clone-bundle", "-q"],
             cwd=ctx.kernel_dir,
