@@ -38,6 +38,7 @@
     "compiler_string",
     "module_bypass",
     "openssl3_compat",
-    "stock_config"
+    "stock_config",
+    "reverts"
   ]
 }

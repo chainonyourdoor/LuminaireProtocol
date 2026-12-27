@@ -17,6 +17,7 @@ from pathlib import Path
 
 from luminaire.context import BuildContext
 from luminaire.net import download_file
+from luminaire.patch import apply_patch
 from luminaire.proc import fail, group, ok, run_split, skip, warn
 
 OPENSSL3_ANCHOR = "#ifdef USE_PKCS11_ENGINE\nstatic const char *key_pass;\n#endif"
@@ -296,6 +297,11 @@ def _stock_config(ctx: BuildContext) -> None:
         ok(f"stock_config: {line_count} lines ({used_ref.removeprefix('refs/heads/')}, {cfg_version}, {img_sha})")
 
 
+def _reverts(ctx: BuildContext) -> None:
+    for patch in sorted((ctx.root_dir / "kernel" / "reverts" / ctx.kernel_version).glob("*.patch")):
+        apply_patch(f"revert/{patch.stem}", patch, ctx.kernel_src, fuzz=0)
+
+
 CORE_HANDLERS = {
     "dirty_flag": _dirty_flag,
     "glibc": _glibc_fix,
@@ -304,6 +310,7 @@ CORE_HANDLERS = {
     "module_bypass": _module_bypass,
     "openssl3_compat": _openssl3_compat,
     "stock_config": _stock_config,
+    "reverts": _reverts,
 }
 
 

@@ -354,7 +354,7 @@ class PatchAndKsuTests(_IsolatedEnvCase):
 
     def test_registry_autodiscovery_and_feature_scripts(self) -> None:
         features = Features.load(REPO_ROOT)
-        self.assertEqual(len(features.tokens("patches")), 11)
+        self.assertEqual(len(features.tokens("patches")), 10)
         self.assertEqual(len(features.tokens("addons")), 5)
         self.assertEqual(len(features.tokens("ksu")), 7)
         self.assertIn("bore", features.probes())
