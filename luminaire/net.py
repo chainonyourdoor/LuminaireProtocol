@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, TypeVar
 
-from luminaire.proc import fail, run_split, warn
+from luminaire.proc import fail, log, run_split
 
 T = TypeVar("T")
 
@@ -43,7 +43,7 @@ def retry(fn: Callable[[], T], *, attempts: int = ATTEMPTS, initial_delay: float
         except PermanentError:
             raise
         except Exception:
-            warn(f"Attempt {attempt}/{attempts} failed — retrying in {int(delay)}s...")
+            log(f"Attempt {attempt}/{attempts} failed — retrying in {int(delay)}s...")
             time.sleep(delay)
             delay *= 2
     return fn()
@@ -91,17 +91,16 @@ def download_file(url: str, dest: Path, *, headers: dict[str, str] | None = None
         proc = run_split(cmd)
         if proc.returncode == 0:
             return
-        print(proc.stderr.strip(), flush=True)
         code = proc.stdout.strip()
         if code.isdigit() and 400 <= int(code) and int(code) not in TRANSIENT_HTTP:
             raise PermanentError(f"HTTP {code}: {url}")
-        raise RuntimeError(f"curl exit {proc.returncode}")
+        raise RuntimeError(proc.stderr.strip() or f"curl exit {proc.returncode}")
 
     try:
         retry(_once)
-    except (RuntimeError, PermanentError):
+    except (RuntimeError, PermanentError) as exc:
         dest.unlink(missing_ok=True)
-        fail(f"Download failed: {url}")
+        fail(f"Download failed: {url} ({exc})")
     if not dest.exists() or dest.stat().st_size == 0:
         dest.unlink(missing_ok=True)
         fail(f"Downloaded file is empty: {url}")
