@@ -2,6 +2,9 @@ From: chainonyourdoor <chainonyourdoor@gmail.com>
 Date: Sat, 19 Dec 2026 00:00:00 +0000
 Subject: [PATCH] mm: Kcompressd 0.5
 
+[original: Qun-Wei Lin (MediaTek)]
+[chainonyourdoor: backported to android16-6.12]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
 ---
 diff --git a/include/linux/swap.h b/include/linux/swap.h
 index 55baa0199..8f76ca127 100644

@@ -1,3 +1,9 @@
+From: Masahito Suzuki <firelzrd@gmail.com>
+Subject: [PATCH] mm: le9uo
+
+[chainonyourdoor: backported to android14-6.1]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
+
 diff --git a/include/linux/mm.h b/include/linux/mm.h
 index dc059d850..cbde0db8a 100644
 --- a/include/linux/mm.h

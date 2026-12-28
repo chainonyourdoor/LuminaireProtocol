@@ -4,6 +4,8 @@ Date: Sat, 21 Nov 2026 23:10:39 +0700
 Subject: [PATCH] mm: le9uo v1.15b (preset-B) working-set protection (OFF by
  default)
 
+[chainonyourdoor: adapted from riza's backport for android15-6.6]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
 ---
  include/linux/mm.h |   8 +++
  kernel/sysctl.c    |  34 +++++++++++

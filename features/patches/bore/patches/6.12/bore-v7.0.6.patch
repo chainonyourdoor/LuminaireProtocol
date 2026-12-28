@@ -1,4 +1,4 @@
-From: chainonyourdoor <chainonyourdoor@gmail.com>
+From: Masahito Suzuki <firelzrd@gmail.com>
 Date: Sat, 19 Dec 2026 00:00:00 +0000
 Subject: [PATCH] sched: BORE 7.0.6 for android16-6.12 (EEVDF, KABI-safe)
 
@@ -71,7 +71,8 @@ new file mode 100644
 index 000000000..3a502301c
 --- /dev/null
 +++ b/include/linux/sched/bore.h
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,60 @@
++/* SPDX-License-Identifier: GPL-2.0 */
 +#ifndef _KERNEL_SCHED_BORE_H
 +#define _KERNEL_SCHED_BORE_H
 +
@@ -285,7 +286,8 @@ new file mode 100644
 index 000000000..c86aabc35
 --- /dev/null
 +++ b/kernel/sched/bore.c
-@@ -0,0 +1,569 @@
+@@ -0,0 +1,570 @@
++// SPDX-License-Identifier: GPL-2.0
 +/*
 + *  Burst-Oriented Response Enhancer (BORE) CPU Scheduler
 + *  Copyright (C) 2021-2025 Masahito Suzuki <firelzrd@gmail.com>

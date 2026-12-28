@@ -1,7 +1,9 @@
-From: chainonyourdoor <chainonyourdoor@gmail.com>
+From: Masahito Suzuki <firelzrd@gmail.com>
 Date: Sat, 19 Dec 2026 00:00:00 +0000
 Subject: [PATCH] mm: le9uo 1.15 working set protection
 
+[chainonyourdoor: backported to android16-6.12]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
 ---
 diff --git a/Documentation/admin-guide/sysctl/vm.rst b/Documentation/admin-guide/sysctl/vm.rst
 index f48eaa98d..fc777c14c 100644

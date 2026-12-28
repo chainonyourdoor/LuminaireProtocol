@@ -1,3 +1,9 @@
+From: Masahito Suzuki <firelzrd@gmail.com>
+Subject: [PATCH] sched: BORE
+
+[chainonyourdoor: backported to android15-6.6]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
+
 diff --git a/include/linux/sched.h b/include/linux/sched.h
 index 341dfa5dd..3d17118d0 100644
 --- a/include/linux/sched.h
@@ -66,7 +72,8 @@ new file mode 100644
 index 000000000..0dfb7e460
 --- /dev/null
 +++ b/include/linux/sched/bore.h
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,60 @@
++/* SPDX-License-Identifier: GPL-2.0 */
 +#ifndef _KERNEL_SCHED_BORE_H
 +#define _KERNEL_SCHED_BORE_H
 +
@@ -277,10 +284,12 @@ new file mode 100644
 index 000000000..d2be13958
 --- /dev/null
 +++ b/kernel/sched/bore.c
-@@ -0,0 +1,538 @@
+@@ -0,0 +1,540 @@
++// SPDX-License-Identifier: GPL-2.0
 +/*
 + *  Burst-Oriented Response Enhancer (BORE) CPU Scheduler
 + *  Copyright (C) 2021-2025 Masahito Suzuki <firelzrd@gmail.com>
++ * Backported to android15-6.6 by chainonyourdoor
 + */
 +#include <linux/cpuset.h>
 +#include <linux/sched/task.h>

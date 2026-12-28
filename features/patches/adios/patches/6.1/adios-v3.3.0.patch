@@ -1,7 +1,9 @@
-From: chainonyourdoor <chainonyourdoor@gmail.com>
+From: Masahito Suzuki <firelzrd@gmail.com>
 Date: Wed, 22 Jul 2026 00:00:00 +0000
 Subject: [PATCH] block: ADIOS 3.3.0 I/O scheduler
 
+[chainonyourdoor: backported to android14-6.1]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
 ---
 diff --git a/block/Kconfig.iosched b/block/Kconfig.iosched
 index 6155161..883f6ae 100644
@@ -45,11 +47,12 @@ new file mode 100644
 index 0000000..bf8c7bb
 --- /dev/null
 +++ b/block/adios.c
-@@ -0,0 +1,2017 @@
+@@ -0,0 +1,2018 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Adaptive Deadline I/O Scheduler (ADIOS)
 + * Copyright (C) 2025 Masahito Suzuki
++ * Backported to android14-6.1 by chainonyourdoor
 + */
 +#include <linux/bio.h>
 +#include <linux/blkdev.h>

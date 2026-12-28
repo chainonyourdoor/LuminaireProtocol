@@ -4,6 +4,8 @@ Date: Sat, 21 Nov 2026 23:09:55 +0700
 Subject: [PATCH] block: ADIOS v3.3.0 adaptive deadline I/O scheduler (default
  elevator)
 
+[chainonyourdoor: adapted from riza's backport for android15-6.6]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
 ---
  block/Kconfig.iosched |   14 +
  block/Makefile        |    1 +
@@ -54,11 +56,12 @@ new file mode 100644
 index 000000000..5b2f1d4a4
 --- /dev/null
 +++ b/block/adios.c
-@@ -0,0 +1,2018 @@
+@@ -0,0 +1,2019 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Adaptive Deadline I/O Scheduler (ADIOS)
 + * Copyright (C) 2025 Masahito Suzuki
++ * Backported to android15-6.6 by riza, adapted by chainonyourdoor
 + */
 +#include <linux/bio.h>
 +#include <linux/blkdev.h>

@@ -4,6 +4,8 @@ Date: Sat, 21 Nov 2026 23:08:19 +0700
 Subject: [PATCH] cpufreq: Reflex v0.4.0 dynamic PELT governor
  (latency_weight=300)
 
+[chainonyourdoor: adapted from riza's backport for android15-6.6]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
 ---
  drivers/cpufreq/Kconfig                 |   27 +
  drivers/cpufreq/Makefile                |    1 +
@@ -71,11 +73,12 @@ new file mode 100644
 index 000000000..eaf3c7dc2
 --- /dev/null
 +++ b/drivers/cpufreq/cpufreq_reflex.c
-@@ -0,0 +1,1163 @@
+@@ -0,0 +1,1164 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Reflex CPUFreq governor (based on schedutil)
 + * Copyright (C) 2026 Masahito Suzuki
++ * Backported to android15-6.6 by riza, adapted by chainonyourdoor
 + *
 + * schedutil, plus a measured fast path for the rising edge.
 + *

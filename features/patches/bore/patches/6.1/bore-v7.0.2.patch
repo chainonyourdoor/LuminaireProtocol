@@ -1,7 +1,9 @@
-From: chainonyourdoor <chainonyourdoor@gmail.com>
+From: Masahito Suzuki <firelzrd@gmail.com>
 Date: Wed, 22 Jul 2026 00:00:00 +0000
 Subject: [PATCH] sched: BORE 7.0.2 for android14-6.1 (CFS, KABI-safe)
 
+[chainonyourdoor: backported to android14-6.1]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
 ---
 diff --git a/include/linux/sched.h b/include/linux/sched.h
 index 3bcb02110..7311ba9cf 100644
@@ -64,7 +66,8 @@ new file mode 100644
 index 000000000..77dbeff55
 --- /dev/null
 +++ b/include/linux/sched/bore.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: GPL-2.0 */
 +#ifndef _KERNEL_SCHED_BORE_H
 +#define _KERNEL_SCHED_BORE_H
 +
@@ -233,11 +236,12 @@ new file mode 100644
 index 000000000..025477efe
 --- /dev/null
 +++ b/kernel/sched/bore.c
-@@ -0,0 +1,384 @@
+@@ -0,0 +1,385 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + *  Burst-Oriented Response Enhancer (BORE) CPU Scheduler
 + *  Copyright (C) 2021-2025 Masahito Suzuki <firelzrd@gmail.com>
++ * Backported to android14-6.1 by chainonyourdoor
 + *
 + *  android14-6.1 (CFS) backport of BORE 7.0.2: the burst-penalty engine, the
 + *  reweighting it drives and the fork-time burst inheritance, on CFS.

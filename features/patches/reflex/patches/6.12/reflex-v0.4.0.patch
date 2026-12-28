@@ -1,7 +1,9 @@
-From: chainonyourdoor <chainonyourdoor@gmail.com>
+From: Masahito Suzuki <firelzrd@gmail.com>
 Date: Sat, 19 Dec 2026 00:00:00 +0000
 Subject: [PATCH] cpufreq: Reflex 0.4.0 governor
 
+[chainonyourdoor: backported to android16-6.12]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
 ---
 diff --git a/drivers/cpufreq/Kconfig b/drivers/cpufreq/Kconfig
 index 655cf9468..eb6082d84 100644
@@ -58,11 +60,12 @@ new file mode 100644
 index 000000000..eaf3c7dc2
 --- /dev/null
 +++ b/drivers/cpufreq/cpufreq_reflex.c
-@@ -0,0 +1,1163 @@
+@@ -0,0 +1,1164 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Reflex CPUFreq governor (based on schedutil)
 + * Copyright (C) 2026 Masahito Suzuki
++ * Backported to android16-6.12 by chainonyourdoor
 + *
 + * schedutil, plus a measured fast path for the rising edge.
 + *

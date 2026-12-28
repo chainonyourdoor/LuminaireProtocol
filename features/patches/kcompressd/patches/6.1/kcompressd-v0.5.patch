@@ -1,3 +1,10 @@
+From: chainonyourdoor <chainonyourdoor@gmail.com>
+Subject: [PATCH] mm: Kcompressd
+
+[original: Qun-Wei Lin (MediaTek)]
+[chainonyourdoor: backported to android14-6.1]
+Signed-off-by: chainonyourdoor <chainonyourdoor@gmail.com>
+
 diff --git a/include/linux/swap.h b/include/linux/swap.h
 index 4366c77be..abce3f16b 100644
 --- a/include/linux/swap.h
