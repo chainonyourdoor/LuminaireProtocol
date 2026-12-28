@@ -65,7 +65,9 @@
   },
   "midorisu_kow": {
     "pin": "755c06aaeb3c2ad72e2c4dc1b3239b1a4d60844b",
-    "skip": []
+    "skip": [
+      "02ec4ac4e5edba9460b139a0cf9fb70ecf385a59"
+    ]
   },
   "susfs_midorisu": {
     "pin": "7489a211543e2a2b22f95d3c2f971ba642ecbe31",
