@@ -41,9 +41,9 @@
     "skip": []
   },
   "ksu": {
-    "pin": "8c3ea7f805866600f829be9183956bbef6803344",
+    "pin": "a3958a6a5f0349feda5ee86e65cc95ad62e55f20",
     "skip": [],
-    "version": 32785
+    "version": 32786
   },
   "susfs_ksu": {
     "pin": "7489a211543e2a2b22f95d3c2f971ba642ecbe31",
