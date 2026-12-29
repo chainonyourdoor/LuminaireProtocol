@@ -50,7 +50,6 @@ def apply(ctx: BuildContext, _feature_dir: Path) -> None:
         fail("MidoriSU: setup_ksu.sh failed!")
     ok("MidoriSU: manager and version configured")
 
-    ksu_apply_pinned_commit(ctx, "midorisu_kow", 2, "MidoriSU extras (temp fix)")
     ksu_apply_pinned_commit(ctx, "midorisu_kow", 1, "MidoriSU extras")
     skip("Branding: MidoriSU ships its own manager identity")
     ksu_publish_version(ctx)
