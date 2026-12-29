@@ -1,8 +1,8 @@
 {
   "kowsu": {
-    "pin": "df4de3f2aaabdcbf87397c1e494996820ef22328",
+    "pin": "3bc5c7c93bf6280c4af1d112291b6569ef272ed5",
     "skip": [],
-    "version": 32803
+    "version": 32814
   },
   "ksu": {
     "pin": "a142d89611cdc1accbb633da050fee30673f4a2b",
@@ -30,7 +30,7 @@
     "version": 35204
   },
   "susfs_kowsu": {
-    "pin": "07b2a14499589df95de0cec1acb9d65054ba118e",
+    "pin": "94986ea8c162e4ca55ca4be5f4853446cf66e257",
     "skip": []
   },
   "susfs_ksu": {
