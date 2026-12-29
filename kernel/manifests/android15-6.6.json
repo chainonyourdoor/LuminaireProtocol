@@ -27,7 +27,7 @@
     "pin": "c776d8abddc2e67a4cfed5f2b6acff0f6869ada1",
     "skip": [],
     "tag": "v3.0.1",
-    "version": 35204
+    "version": 35207
   },
   "susfs_kowsu": {
     "pin": "94986ea8c162e4ca55ca4be5f4853446cf66e257",
@@ -46,7 +46,7 @@
     "skip": []
   },
   "susfs_sukisu": {
-    "pin": "07b2a14499589df95de0cec1acb9d65054ba118e",
+    "pin": "94986ea8c162e4ca55ca4be5f4853446cf66e257",
     "skip": []
   },
   "finasu": {
