@@ -15,9 +15,9 @@
     "version": 33768
   },
   "bakasu": {
-    "pin": "4ccbfff022d30158990098e915066f10dc273534",
+    "pin": "177b01445693d697d8d0bfb03b9a07debbdd9053",
     "skip": [],
-    "version": 35351
+    "version": 35354
   },
   "sukisu": {
     "pin": "",
@@ -42,7 +42,7 @@
     "skip": []
   },
   "susfs_bakasu": {
-    "pin": "07b2a14499589df95de0cec1acb9d65054ba118e",
+    "pin": "94986ea8c162e4ca55ca4be5f4853446cf66e257",
     "skip": []
   },
   "susfs_sukisu": {
