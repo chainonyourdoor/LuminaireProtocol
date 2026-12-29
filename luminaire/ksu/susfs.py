@@ -15,13 +15,7 @@ from pathlib import Path
 from luminaire.context import BuildContext
 from luminaire.ksu.deinline import deinline_patch
 from luminaire.ksu.mirrors import mirror_clone, mirror_clone_url, mirror_susfs_prefix
-from luminaire.ksu.quirks import (
-    _after_ksu_enable_quirks,
-    _remove_blk_include_if_needed,
-    _restore_blk_include,
-    align_fuse_dirent_hook,
-    align_input_hook,
-)
+from luminaire.ksu.quirks import _after_ksu_enable_quirks, restore_statx_error_check, strip_statx_error_check
 from luminaire.ksu.runner import ksu_apply_pinned_commit, ksu_fall_back_to_pin
 from luminaire.net import git_remote
 from luminaire.patch import apply_patch, gki_defconfig_enable, patch_is_applied
@@ -77,10 +71,10 @@ def apply_susfs(ctx: BuildContext) -> None:
         if patch_is_applied(kernel_patch, ctx.kernel_src, ("--fuzz=3",)):
             skip("SuSFS kernel patch already applied")
         else:
-            blk_removed = _remove_blk_include_if_needed(ctx, kernel_patch)
+            statx_lifted = strip_statx_error_check(ctx, kernel_patch)
             apply_patch("SuSFS kernel", kernel_patch, ctx.kernel_src, fuzz=3)
-            if blk_removed:
-                _restore_blk_include(ctx)
+            if statx_lifted:
+                restore_statx_error_check(ctx)
 
         if deinlined:
             extras_key = str(meta.get("extras", {}).get("key", f"{token}_kow"))
@@ -91,9 +85,6 @@ def apply_susfs(ctx: BuildContext) -> None:
             ksu_patch = local_enable if local_enable.is_file() else (susfs_dir / "kernel_patches" / "KernelSU" / "10_enable_susfs_for_ksu.patch")
             apply_patch(f"SuSFS 10_enable ({ctx.kernel_variant})", ksu_patch, ksu_dir, fuzz=3)
             _after_ksu_enable_quirks(ctx, ksu_dir)
-
-        align_input_hook(ksu_dir)
-        align_fuse_dirent_hook(ctx.kernel_src, ksu_dir)
     finally:
         shutil.rmtree(susfs_dir, ignore_errors=True)
 

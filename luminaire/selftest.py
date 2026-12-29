@@ -25,7 +25,7 @@ from luminaire.ksu.checkpoint.proposals import _component_label
 from luminaire.ksu.checkpoint.manifest import _resolve_component
 from luminaire.ksu.mirrors import mirror_repo, mirror_source_url, mirror_susfs_prefix
 from luminaire.ksu.runner import finalize_version_display
-from luminaire.ksu.quirks import align_fuse_dirent_hook, align_input_hook
+from luminaire.ksu.quirks import restore_statx_error_check, strip_statx_error_check
 from luminaire.ksu.deinline import deinline_patch
 from luminaire.patch import kconfig_add_source, resolve_versioned_patch, scan_patch_rejects
 from luminaire.proc import COLOR_RED, COLOR_RESET, LuminaireError, fail, github_summary, group, log, make_executable, ok, parse_clang_version
@@ -455,20 +455,9 @@ class PatchAndKsuTests(_IsolatedEnvCase):
             self.assertEqual(ctx.variant_version_display, "v1.0 (32776)")
             self.assertIn("FINAL_KSU_VERSION_CODE=32776", gh_env.read_text(encoding="utf-8"))
 
-    def test_susfs_input_hook_compat_and_deinline(self) -> None:
+    def test_susfs_statx_quirk_and_deinline(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             tmp = Path(tmp_str)
-            ksu_dir = tmp / "KernelSU"
-            (ksu_dir / "kernel").mkdir(parents=True)
-            ksud_c = ksu_dir / "kernel" / "ksud.c"
-            ksud_c.write_text("void foo(void) {\n\tksu_stop_input_hook_runtime();\n}\n", encoding="utf-8")
-            align_input_hook(ksu_dir)
-            self.assertIn("(void)0;", ksud_c.read_text(encoding="utf-8"))
-
-            (ksu_dir / "kernel" / "ksud.h").write_text("static inline void ksu_stop_input_hook_runtime(void) {}\n", encoding="utf-8")
-            ksud_c.write_text("void foo(void) {\n\tksu_stop_input_hook_runtime();\n}\n", encoding="utf-8")
-            align_input_hook(ksu_dir)
-            self.assertIn("ksu_stop_input_hook_runtime();", ksud_c.read_text(encoding="utf-8"))
 
             in_patch = tmp / "in.patch"
             out_patch = tmp / "out.patch"
@@ -519,21 +508,28 @@ class PatchAndKsuTests(_IsolatedEnvCase):
             self.assertIn("+other_hook();", elif_res)
             self.assertIn("+#endif", elif_res)
 
-            ksrc = tmp / "ksrc"
-            (ksrc / "fs").mkdir(parents=True)
-            (ksrc / "fs" / "susfs.c").write_text("bool susfs_is_inode_sus_path(struct inode *inode) { return false; }\n", encoding="utf-8")
-            ph_dir = ksu_dir / "kernel" / "feature"
-            ph_dir.mkdir(parents=True)
-            ph_c = ph_dir / "path_hide.c"
-            decl = "extern bool susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino);\n"
-            ph_c.write_text(decl, encoding="utf-8")
-            align_fuse_dirent_hook(ksrc, ksu_dir)
-            self.assertIn("static inline bool susfs_is_fuse_dirent_sus_path", ph_c.read_text(encoding="utf-8"))
+            os.environ["ROOT_DIR"] = str(REPO_ROOT)
+            os.environ["KERNEL_VERSION"] = "5.15"
+            ctx = BuildContext.from_env(REPO_ROOT)
+            ctx.root_dir = tmp
+            stat_c = ctx.kernel_src / "fs" / "stat.c"
+            stat_c.parent.mkdir(parents=True)
+            original = (
+                "\terror = vfs_getattr(&path, stat, request_mask, flags);\n"
+                "\tif (error)\n"
+                "\t\tgoto out_path;\n"
+                "\tstat->mnt_id = 0;\n"
+            )
+            stat_c.write_text(original, encoding="utf-8")
+            susfs_patch = tmp / "susfs.patch"
+            susfs_patch.write_text(" \terror = vfs_getattr(&path, stat, request_mask, flags);\n", encoding="utf-8")
+            self.assertTrue(strip_statx_error_check(ctx, susfs_patch))
+            self.assertNotIn("goto out_path", stat_c.read_text(encoding="utf-8"))
+            restore_statx_error_check(ctx)
+            self.assertEqual(stat_c.read_text(encoding="utf-8"), original)
 
-            (ksrc / "fs" / "susfs.c").write_text("bool susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino) { return true; }\n", encoding="utf-8")
-            ph_c.write_text(decl, encoding="utf-8")
-            align_fuse_dirent_hook(ksrc, ksu_dir)
-            self.assertIn("extern bool susfs_is_fuse_dirent_sus_path", ph_c.read_text(encoding="utf-8"))
+            susfs_patch.write_text("".join(f" {line}\n" for line in original.splitlines()), encoding="utf-8")
+            self.assertFalse(strip_statx_error_check(ctx, susfs_patch))
 
 
 class VerifyAndTelegramTests(_IsolatedEnvCase):

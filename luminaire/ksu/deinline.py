@@ -12,6 +12,8 @@ from pathlib import Path
 
 from luminaire.proc import fail, ok
 
+HUNK_CONTEXT = 3
+
 
 def _strip_comment(line: str) -> str:
     s = line.strip()
@@ -136,6 +138,13 @@ def _deinline_body(body: list[str]) -> list[str]:
     return result
 
 
+def _trim_context(hunk_lines: list[str]) -> tuple[list[str], int]:
+    changed = [idx for idx, line in enumerate(hunk_lines) if line.startswith(("+", "-"))]
+    start = max(changed[0] - HUNK_CONTEXT, 0)
+    end = changed[-1] + 1 + HUNK_CONTEXT
+    return hunk_lines[start:end], start
+
+
 def _clean_hunks(body: list[str]) -> list[str]:
     cleaned: list[str] = []
     i = 0
@@ -161,7 +170,8 @@ def _clean_hunks(body: list[str]) -> list[str]:
 
             m = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)", line)
             if m:
-                old_start = int(m.group(1))
+                hunk_lines, leading_trimmed = _trim_context(hunk_lines)
+                old_start = int(m.group(1)) + leading_trimmed
                 suffix = m.group(5)
                 context = sum(1 for l in hunk_lines if l.startswith(" ") or l == "")
                 old_total = dels_all + context
