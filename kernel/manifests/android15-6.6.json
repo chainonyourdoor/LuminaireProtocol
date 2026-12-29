@@ -5,9 +5,9 @@
     "version": 32814
   },
   "ksu": {
-    "pin": "a142d89611cdc1accbb633da050fee30673f4a2b",
+    "pin": "747fc27a73651f152578496f953ee0efb6787919",
     "skip": [],
-    "version": 32777
+    "version": 32787
   },
   "ksunext": {
     "pin": "404c1bbaf6af51b57ef3d03fe00a4aec7f1e2796",
@@ -34,7 +34,7 @@
     "skip": []
   },
   "susfs_ksu": {
-    "pin": "07b2a14499589df95de0cec1acb9d65054ba118e",
+    "pin": "94986ea8c162e4ca55ca4be5f4853446cf66e257",
     "skip": []
   },
   "susfs_ksunext": {
