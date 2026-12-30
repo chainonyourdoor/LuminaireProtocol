@@ -23,12 +23,12 @@
     "skip": []
   },
   "ksunext": {
-    "pin": "63da0cb80ed5da28cdaa6c6c13dd0f79c832c2a3",
+    "pin": "b39af515a2ca97fd18a1908f4076e3a18347451c",
     "skip": [],
-    "version": 33777
+    "version": 33780
   },
   "susfs_ksunext": {
-    "pin": "09c078d3beefb6f96d2cb57cfa4adb2741352b14",
+    "pin": "80910c457cfee9f1168123d823d4f907bde46413",
     "skip": []
   },
   "kowsu": {
