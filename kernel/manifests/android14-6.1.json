@@ -61,10 +61,10 @@
   "midorisu": {
     "pin": "c03ff3eca6ed38264b908e1b425b415aa336ee0f",
     "skip": [],
-    "version": 33854
+    "version": 33855
   },
   "midorisu_kow": {
-    "pin": "7b1bd66e029492cb484af1d92ecde132e98a255c",
+    "pin": "18d8407f0acd4235ea9792f028d91cfc496bd0b4",
     "skip": []
   },
   "susfs_midorisu": {
