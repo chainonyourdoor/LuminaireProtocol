@@ -158,6 +158,20 @@ def mirror_branch_commit_count(key: str, features: Features | None = None) -> st
         return proc.stdout.strip() if proc.returncode == 0 else ""
 
 
+def mirror_branch_file(key: str, path: str, features: Features | None = None) -> str:
+    reg = _resolve_features(features)
+    branch = reg.mirror_catalog().get(key, {}).get("version_branch", "")
+    url = mirror_clone_url(key, reg)
+    if not branch or not url:
+        return ""
+    with tempfile.TemporaryDirectory() as tmp_str:
+        tmp = Path(tmp_str)
+        if git_remote("clone", "-q", "--bare", "--depth=1", "-b", branch, url, str(tmp)).returncode != 0:
+            return ""
+        proc = run_split(["git", "-C", str(tmp), "show", f"HEAD:{path}"])
+        return proc.stdout if proc.returncode == 0 else ""
+
+
 def mirror_clone(key: str, target_dir: Path, ref: str, features: Features | None = None) -> bool:
     if not ref or target_dir.exists():
         return False
