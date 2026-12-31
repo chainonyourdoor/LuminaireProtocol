@@ -59,12 +59,12 @@
     "skip": []
   },
   "midorisu": {
-    "pin": "c03ff3eca6ed38264b908e1b425b415aa336ee0f",
+    "pin": "6dce769e13c22b066ca72303ef2a35444d9de535",
     "skip": [],
-    "version": 33855
+    "version": 33858
   },
   "midorisu_kow": {
-    "pin": "18d8407f0acd4235ea9792f028d91cfc496bd0b4",
+    "pin": "7219124d1fee530f18cdc05859d1ac85ef125dd3",
     "skip": []
   },
   "susfs_midorisu": {
