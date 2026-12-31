@@ -41,12 +41,12 @@
     "skip": []
   },
   "ksu": {
-    "pin": "069328106328df363e33d6c0cbd66d4e8f181bed",
+    "pin": "0225fe2780312e9a8187eb289356c78da5551d86",
     "skip": [],
-    "version": 32788
+    "version": 32790
   },
   "susfs_ksu": {
-    "pin": "90bb1e355dce7658cdf45f5a4b3ee063458bba06",
+    "pin": "46a45be8e025e795535ce8170084db85f698321d",
     "skip": []
   },
   "finasu": {
